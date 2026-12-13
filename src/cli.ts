@@ -8,6 +8,7 @@ import {
 } from './coordinates.ts'
 import {
   createProviderRegistry,
+  ENV_GATED_PROVIDER_VARS,
   type ProviderDefinition
 } from './providers.ts'
 import {
@@ -39,8 +40,9 @@ function printHelp(): void {
 
 Options:
   --providers <list>     Comma-separated provider IDs (default: all available)
-                         Offline: cities500, cities15000, 15k-no-pplx
-                         Live:    nominatim, photon, bigdatacloud, onde
+                         Offline:  cities500, cities15000, 15k-no-pplx
+                         Public:   nominatim, photon, bigdatacloud
+                         Keyed:    onde, google, mapbox, geoapify, locationiq
   --coordinates <path>   Path to coordinates CSV (default: data/coordinates.csv)
   --metro-vs-legal       Also run supplementary unscored cases (data/metro-vs-legal.csv)
   --format <fmt>         Output format: table | markdown | json (default: table)
@@ -49,8 +51,12 @@ Options:
   --help                 Show this help message
 
 Environment:
-  ONDE_API_KEY           Secret key for Onde City API (required to run the "onde" provider)
-  ONDE_BASE_URL          Override Onde API base URL (default: https://api.onde.earth)`)
+  ONDE_API_KEY           Secret key for Onde City API ("onde")
+  ONDE_BASE_URL          Override Onde API base URL (default: https://api.onde.earth)
+  GOOGLE_MAPS_API_KEY    API key for Google Maps Geocoding API ("google")
+  MAPBOX_ACCESS_TOKEN    Access token for Mapbox Geocoding API v6 ("mapbox")
+  GEOAPIFY_API_KEY       API key for Geoapify Reverse Geocoding API ("geoapify")
+  LOCATIONIQ_API_KEY     API key for LocationIQ Reverse Geocoding API ("locationiq")`)
 }
 
 async function runProvider(
@@ -142,7 +148,11 @@ async function main(): Promise<void> {
   const registry = createProviderRegistry({
     cacheDir,
     ondeApiKey: process.env.ONDE_API_KEY,
-    ondeBaseUrl: process.env.ONDE_BASE_URL
+    ondeBaseUrl: process.env.ONDE_BASE_URL,
+    googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY,
+    mapboxAccessToken: process.env.MAPBOX_ACCESS_TOKEN,
+    geoapifyApiKey: process.env.GEOAPIFY_API_KEY,
+    locationIqApiKey: process.env.LOCATIONIQ_API_KEY
   })
 
   let selectedProviders: readonly ProviderDefinition[]
@@ -156,8 +166,11 @@ async function main(): Promise<void> {
     for (const id of requestedIds) {
       const provider = byId.get(id)
       if (provider === undefined) {
+        const envVar = ENV_GATED_PROVIDER_VARS[id]
         const extra =
-          id === 'onde' ? ' (set ONDE_API_KEY to enable the onde provider)' : ''
+          envVar !== undefined
+            ? ` (set ${envVar} to enable the ${id} provider)`
+            : ''
         throw new Error(`Unknown or unavailable provider "${id}"${extra}`)
       }
       resolved.push(provider)
