@@ -58,10 +58,11 @@ Run all public providers (includes a 1.1 s delay between Nominatim requests per 
 bun run src/cli.ts --metro-vs-legal
 ```
 
-Include Onde City API (requires an API key):
+Set the environment variable of a keyed provider to include it in a run: `ONDE_API_KEY`, `GOOGLE_MAPS_API_KEY`, `MAPBOX_ACCESS_TOKEN`, `GEOAPIFY_API_KEY`, or `LOCATIONIQ_API_KEY`.
 
 ```bash
 ONDE_API_KEY=onde_sk_... bun run src/cli.ts --metro-vs-legal
+GOOGLE_MAPS_API_KEY=... MAPBOX_ACCESS_TOKEN=... bun run src/cli.ts --providers google,mapbox
 ```
 
 Output Markdown or save a JSON snapshot:
@@ -113,6 +114,12 @@ Defined in [`src/geonames.ts`](src/geonames.ts) and [`src/providers.ts`](src/pro
 | Photon | `lang=en` | `features[0].properties.city`, `countrycode` |
 | BigDataCloud | `localityLanguage=en` | `city`, `countryCode` |
 | Onde City API | `/v1/cities/reverse` | `features[0].properties.name`, `country.code` |
+| Google Maps Geocoding | `language=en` (`GOOGLE_MAPS_API_KEY`) | `locality` or `postal_town` (`long_name`), `country` (`short_name`) |
+| Mapbox Geocoding v6 | `language=en&limit=1` (`MAPBOX_ACCESS_TOKEN`) | `context.place.name` (or `name` when `feature_type` is `place`), `context.country.country_code` |
+| Geoapify Reverse Geocoding | `lang=en&format=geojson&limit=1` (`GEOAPIFY_API_KEY`) | `properties.city ?? town ?? village ?? municipality`, `country_code` |
+| LocationIQ | `zoom=10&accept-language=en&addressdetails=1` (`LOCATIONIQ_API_KEY`) | `address.city ?? town ?? village ?? municipality`, `address.country_code` |
+
+The runner activates Google Maps, Mapbox, Geoapify, and LocationIQ only when you set their environment variables. The results table does not include scores for these optional providers.
 
 ## Contributing
 
