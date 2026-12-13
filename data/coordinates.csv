@@ -1,0 +1,27 @@
+place,latitude,longitude,expected_city,expected_country,category,notes
+heathrow,51.4700,-0.4543,London,GB,airport,Inside London Borough of Hillingdon (Greater London)
+frankfurt,50.0379,8.5622,Frankfurt,DE,airport,Inside Frankfurt am Main city limits (Flughafen district)
+ohare,41.9742,-87.9073,Chicago,US,airport,Connected to Chicago via narrow annexed corridor
+haneda,35.5494,139.7798,Tokyo,JP,airport,Inside Ota special ward of Tokyo
+changi,1.3644,103.9915,Singapore,SG,airport,Eastern edge of Singapore
+shibuya,35.6595,139.7004,Tokyo,JP,borough,Shibuya special ward of Tokyo
+brooklyn,40.6782,-73.9442,New York City,US,borough,Brooklyn borough of New York City
+canary_wharf,51.5054,-0.0235,London,GB,borough,Tower Hamlets borough in London
+charlottenburg,52.5170,13.3041,Berlin,DE,borough,Charlottenburg-Wilmersdorf borough in Berlin
+montmartre,48.8867,2.3431,Paris,FR,borough,18th arrondissement of Paris
+venice_beach,33.9850,-118.4695,Los Angeles,US,outer_neighborhood,Los Angeles coastal neighborhood adjacent to Santa Monica
+la_jolla,32.8328,-117.2713,San Diego,US,outer_neighborhood,San Diego coastal neighborhood
+staten_island,40.5795,-74.1502,New York City,US,outer_neighborhood,Staten Island borough of New York City
+spandau,52.5363,13.2003,Berlin,DE,outer_neighborhood,Western borough of Berlin adjacent to Falkensee
+windsor,42.3174,-83.0419,Windsor,CA,border_river,Canadian riverfront opposite Detroit across the Detroit River
+basel_north,47.5846,7.5892,Basel,CH,border_river,Kleinhueningen in Basel near the French and German tripoint
+ciudad_juarez,31.7470,-106.4860,Ciudad Juárez,MX,border_river,Mexican riverfront opposite El Paso across the Rio Grande
+strasbourg_rhin,48.5734,7.7980,Strasbourg,FR,border_river,Port du Rhin opposite Kehl across the Rhine
+woodlands_sg,1.4526,103.7784,Singapore,SG,border_river,Woodlands Waterfront opposite Johor Bahru across the Johor Strait
+santa_monica,34.0195,-118.4912,Santa Monica,US,adjacent_city,Independent municipality bordering Los Angeles
+cambridge_ma,42.3736,-71.1097,Cambridge,US,adjacent_city,Independent municipality across the Charles River from Boston
+yokohama_station,35.4658,139.6223,Yokohama,JP,adjacent_city,Major independent city south of Tokyo
+potsdam,52.3906,13.0645,Potsdam,DE,adjacent_city,Independent state capital bordering Berlin
+mid_atlantic,30.0000,-40.0000,,,open_water,Open Atlantic Ocean far from land
+mid_pacific,0.0000,-140.0000,,,open_water,Equatorial Pacific Ocean far from land
+english_channel,50.3500,-0.5000,,,open_water,International waters in the English Channel

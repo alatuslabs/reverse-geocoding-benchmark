@@ -1,0 +1,4 @@
+place,latitude,longitude,legal_municipality,metro_city,country,notes
+paris_cdg,49.0097,2.5479,Roissy-en-France,Paris,FR,Paris Charles de Gaulle Airport outside Paris municipal limits
+newark_ewr,40.6895,-74.1745,Newark,New York City,US,Newark Liberty International Airport serving New York metro from New Jersey
+mit_cambridge,42.3601,-71.0942,Cambridge,Boston,US,MIT campus in Cambridge across the Charles River from Boston

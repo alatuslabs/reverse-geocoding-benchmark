@@ -1,0 +1,3252 @@
+{
+  "generatedAt": "2026-12-13T19:41:20.910Z",
+  "coordinateCount": 26,
+  "providers": [
+    {
+      "id": "cities500",
+      "label": "GeoNames cities500",
+      "kind": "offline",
+      "passed": 1,
+      "total": 26,
+      "accuracyPct": 3.8,
+      "byCategory": [
+        {
+          "category": "airport",
+          "passed": 0,
+          "total": 5
+        },
+        {
+          "category": "borough",
+          "passed": 0,
+          "total": 5
+        },
+        {
+          "category": "outer_neighborhood",
+          "passed": 0,
+          "total": 4
+        },
+        {
+          "category": "border_river",
+          "passed": 0,
+          "total": 5
+        },
+        {
+          "category": "adjacent_city",
+          "passed": 1,
+          "total": 4
+        },
+        {
+          "category": "open_water",
+          "passed": 0,
+          "total": 3
+        }
+      ],
+      "entries": [
+        {
+          "coordinate": {
+            "place": "heathrow",
+            "latitude": 51.47,
+            "longitude": -0.4543,
+            "expectedCity": "London",
+            "expectedCountry": "GB",
+            "category": "airport",
+            "notes": "Inside London Borough of Hillingdon (Greater London)"
+          },
+          "result": {
+            "city": "Stanwell",
+            "countryCode": "GB",
+            "distanceKm": 2.4,
+            "note": "PPL, pop 11,279"
+          },
+          "passed": false,
+          "reason": "Expected London, got Stanwell"
+        },
+        {
+          "coordinate": {
+            "place": "frankfurt",
+            "latitude": 50.0379,
+            "longitude": 8.5622,
+            "expectedCity": "Frankfurt",
+            "expectedCountry": "DE",
+            "category": "airport",
+            "notes": "Inside Frankfurt am Main city limits (Flughafen district)"
+          },
+          "result": {
+            "city": "Kelsterbach",
+            "countryCode": "DE",
+            "distanceKm": 3.5,
+            "note": "PPL, pop 13,836"
+          },
+          "passed": false,
+          "reason": "Expected Frankfurt, got Kelsterbach"
+        },
+        {
+          "coordinate": {
+            "place": "ohare",
+            "latitude": 41.9742,
+            "longitude": -87.9073,
+            "expectedCity": "Chicago",
+            "expectedCountry": "US",
+            "category": "airport",
+            "notes": "Connected to Chicago via narrow annexed corridor"
+          },
+          "result": {
+            "city": "Rosemont",
+            "countryCode": "US",
+            "distanceKm": 3,
+            "note": "PPL, pop 4,206"
+          },
+          "passed": false,
+          "reason": "Expected Chicago, got Rosemont"
+        },
+        {
+          "coordinate": {
+            "place": "haneda",
+            "latitude": 35.5494,
+            "longitude": 139.7798,
+            "expectedCity": "Tokyo",
+            "expectedCountry": "JP",
+            "category": "airport",
+            "notes": "Inside Ota special ward of Tokyo"
+          },
+          "result": {
+            "city": "Haneda",
+            "countryCode": "JP",
+            "distanceKm": 3.1,
+            "note": "PPLX, pop 14,885"
+          },
+          "passed": false,
+          "reason": "Expected Tokyo, got Haneda"
+        },
+        {
+          "coordinate": {
+            "place": "changi",
+            "latitude": 1.3644,
+            "longitude": 103.9915,
+            "expectedCity": "Singapore",
+            "expectedCountry": "SG",
+            "category": "airport",
+            "notes": "Eastern edge of Singapore"
+          },
+          "result": {
+            "city": "Loyang",
+            "countryCode": "SG",
+            "distanceKm": 2.7,
+            "note": "PPLX, pop 15,340"
+          },
+          "passed": false,
+          "reason": "Expected Singapore, got Loyang"
+        },
+        {
+          "coordinate": {
+            "place": "shibuya",
+            "latitude": 35.6595,
+            "longitude": 139.7004,
+            "expectedCity": "Tokyo",
+            "expectedCountry": "JP",
+            "category": "borough",
+            "notes": "Shibuya special ward of Tokyo"
+          },
+          "result": {
+            "city": "Dōgenzaka",
+            "countryCode": "JP",
+            "distanceKm": 0.3,
+            "note": "PPLX, pop 561"
+          },
+          "passed": false,
+          "reason": "Expected Tokyo, got Dōgenzaka"
+        },
+        {
+          "coordinate": {
+            "place": "brooklyn",
+            "latitude": 40.6782,
+            "longitude": -73.9442,
+            "expectedCity": "New York City",
+            "expectedCountry": "US",
+            "category": "borough",
+            "notes": "Brooklyn borough of New York City"
+          },
+          "result": {
+            "city": "Bushwick",
+            "countryCode": "US",
+            "distanceKm": 2.8,
+            "note": "PPLX, pop 112,620"
+          },
+          "passed": false,
+          "reason": "Expected New York City, got Bushwick"
+        },
+        {
+          "coordinate": {
+            "place": "canary_wharf",
+            "latitude": 51.5054,
+            "longitude": -0.0235,
+            "expectedCity": "London",
+            "expectedCountry": "GB",
+            "category": "borough",
+            "notes": "Tower Hamlets borough in London"
+          },
+          "result": {
+            "city": "Canary Wharf",
+            "countryCode": "GB",
+            "distanceKm": 0.2,
+            "note": "PPLX, pop 73,390"
+          },
+          "passed": false,
+          "reason": "Expected London, got Canary Wharf"
+        },
+        {
+          "coordinate": {
+            "place": "charlottenburg",
+            "latitude": 52.517,
+            "longitude": 13.3041,
+            "expectedCity": "Berlin",
+            "expectedCountry": "DE",
+            "category": "borough",
+            "notes": "Charlottenburg-Wilmersdorf borough in Berlin"
+          },
+          "result": {
+            "city": "Charlottenburg",
+            "countryCode": "DE",
+            "distanceKm": 1.4,
+            "note": "PPLX, pop 129,359"
+          },
+          "passed": false,
+          "reason": "Expected Berlin, got Charlottenburg"
+        },
+        {
+          "coordinate": {
+            "place": "montmartre",
+            "latitude": 48.8867,
+            "longitude": 2.3431,
+            "expectedCity": "Paris",
+            "expectedCountry": "FR",
+            "category": "borough",
+            "notes": "18th arrondissement of Paris"
+          },
+          "result": {
+            "city": "Paris 18 Buttes-Montmartre",
+            "countryCode": "FR",
+            "distanceKm": 0.7,
+            "note": "PPL, pop 183,127"
+          },
+          "passed": false,
+          "reason": "Expected Paris, got Paris 18 Buttes-Montmartre"
+        },
+        {
+          "coordinate": {
+            "place": "venice_beach",
+            "latitude": 33.985,
+            "longitude": -118.4695,
+            "expectedCity": "Los Angeles",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "Los Angeles coastal neighborhood adjacent to Santa Monica"
+          },
+          "result": {
+            "city": "Venice",
+            "countryCode": "US",
+            "distanceKm": 1.1,
+            "note": "PPLX, pop 40,885"
+          },
+          "passed": false,
+          "reason": "Expected Los Angeles, got Venice"
+        },
+        {
+          "coordinate": {
+            "place": "la_jolla",
+            "latitude": 32.8328,
+            "longitude": -117.2713,
+            "expectedCity": "San Diego",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "San Diego coastal neighborhood"
+          },
+          "result": {
+            "city": "La Jolla",
+            "countryCode": "US",
+            "distanceKm": 1.6,
+            "note": "PPLX, pop 42,808"
+          },
+          "passed": false,
+          "reason": "Expected San Diego, got La Jolla"
+        },
+        {
+          "coordinate": {
+            "place": "staten_island",
+            "latitude": 40.5795,
+            "longitude": -74.1502,
+            "expectedCity": "New York City",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "Staten Island borough of New York City"
+          },
+          "result": {
+            "city": "New Springville",
+            "countryCode": "US",
+            "distanceKm": 1.9,
+            "note": "PPLX, pop 20,756"
+          },
+          "passed": false,
+          "reason": "Expected New York City, got New Springville"
+        },
+        {
+          "coordinate": {
+            "place": "spandau",
+            "latitude": 52.5363,
+            "longitude": 13.2003,
+            "expectedCity": "Berlin",
+            "expectedCountry": "DE",
+            "category": "outer_neighborhood",
+            "notes": "Western borough of Berlin adjacent to Falkensee"
+          },
+          "result": {
+            "city": "Wilhelmstadt",
+            "countryCode": "DE",
+            "distanceKm": 1.6,
+            "note": "PPLX, pop 40,463"
+          },
+          "passed": false,
+          "reason": "Expected Berlin, got Wilhelmstadt"
+        },
+        {
+          "coordinate": {
+            "place": "windsor",
+            "latitude": 42.3174,
+            "longitude": -83.0419,
+            "expectedCity": "Windsor",
+            "expectedCountry": "CA",
+            "category": "border_river",
+            "notes": "Canadian riverfront opposite Detroit across the Detroit River"
+          },
+          "result": {
+            "city": "Detroit",
+            "countryCode": "US",
+            "distanceKm": 1.6,
+            "note": "PPLA2, pop 645,705"
+          },
+          "passed": false,
+          "reason": "Wrong country: expected CA, got US"
+        },
+        {
+          "coordinate": {
+            "place": "basel_north",
+            "latitude": 47.5846,
+            "longitude": 7.5892,
+            "expectedCity": "Basel",
+            "expectedCountry": "CH",
+            "category": "border_river",
+            "notes": "Kleinhueningen in Basel near the French and German tripoint"
+          },
+          "result": {
+            "city": "Saint-Louis",
+            "countryCode": "FR",
+            "distanceKm": 2.4,
+            "note": "PPL, pop 20,871"
+          },
+          "passed": false,
+          "reason": "Wrong country: expected CH, got FR"
+        },
+        {
+          "coordinate": {
+            "place": "ciudad_juarez",
+            "latitude": 31.747,
+            "longitude": -106.486,
+            "expectedCity": "Ciudad Juárez",
+            "expectedCountry": "MX",
+            "category": "border_river",
+            "notes": "Mexican riverfront opposite El Paso across the Rio Grande"
+          },
+          "result": {
+            "city": "El Paso",
+            "countryCode": "US",
+            "distanceKm": 1.3,
+            "note": "PPLA2, pop 678,815"
+          },
+          "passed": false,
+          "reason": "Wrong country: expected MX, got US"
+        },
+        {
+          "coordinate": {
+            "place": "strasbourg_rhin",
+            "latitude": 48.5734,
+            "longitude": 7.798,
+            "expectedCity": "Strasbourg",
+            "expectedCountry": "FR",
+            "category": "border_river",
+            "notes": "Port du Rhin opposite Kehl across the Rhine"
+          },
+          "result": {
+            "city": "Kehl",
+            "countryCode": "DE",
+            "distanceKm": 1.3,
+            "note": "PPL, pop 39,584"
+          },
+          "passed": false,
+          "reason": "Wrong country: expected FR, got DE"
+        },
+        {
+          "coordinate": {
+            "place": "woodlands_sg",
+            "latitude": 1.4526,
+            "longitude": 103.7784,
+            "expectedCity": "Singapore",
+            "expectedCountry": "SG",
+            "category": "border_river",
+            "notes": "Woodlands Waterfront opposite Johor Bahru across the Johor Strait"
+          },
+          "result": {
+            "city": "Woodlands North Coast",
+            "countryCode": "SG",
+            "distanceKm": 0.6,
+            "note": "PPLX, pop 11,430"
+          },
+          "passed": false,
+          "reason": "Expected Singapore, got Woodlands North Coast"
+        },
+        {
+          "coordinate": {
+            "place": "santa_monica",
+            "latitude": 34.0195,
+            "longitude": -118.4912,
+            "expectedCity": "Santa Monica",
+            "expectedCountry": "US",
+            "category": "adjacent_city",
+            "notes": "Independent municipality bordering Los Angeles"
+          },
+          "result": {
+            "city": "Santa Monica",
+            "countryCode": "US",
+            "distanceKm": 0,
+            "note": "PPL, pop 93,220"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "cambridge_ma",
+            "latitude": 42.3736,
+            "longitude": -71.1097,
+            "expectedCity": "Cambridge",
+            "expectedCountry": "US",
+            "category": "adjacent_city",
+            "notes": "Independent municipality across the Charles River from Boston"
+          },
+          "result": {
+            "city": "Mid-Cambridge",
+            "countryCode": "US",
+            "distanceKm": 0.4,
+            "note": "PPLX, pop 12,988"
+          },
+          "passed": false,
+          "reason": "Expected Cambridge, got Mid-Cambridge"
+        },
+        {
+          "coordinate": {
+            "place": "yokohama_station",
+            "latitude": 35.4658,
+            "longitude": 139.6223,
+            "expectedCity": "Yokohama",
+            "expectedCountry": "JP",
+            "category": "adjacent_city",
+            "notes": "Major independent city south of Tokyo"
+          },
+          "result": {
+            "city": "Minatomirai",
+            "countryCode": "JP",
+            "distanceKm": 1,
+            "note": "PPL, pop 8,975"
+          },
+          "passed": false,
+          "reason": "Expected Yokohama, got Minatomirai"
+        },
+        {
+          "coordinate": {
+            "place": "potsdam",
+            "latitude": 52.3906,
+            "longitude": 13.0645,
+            "expectedCity": "Potsdam",
+            "expectedCountry": "DE",
+            "category": "adjacent_city",
+            "notes": "Independent state capital bordering Berlin"
+          },
+          "result": {
+            "city": "Südliche Innenstadt",
+            "countryCode": "DE",
+            "distanceKm": 0.4,
+            "note": "PPLX, pop 7,899"
+          },
+          "passed": false,
+          "reason": "Expected Potsdam, got Südliche Innenstadt"
+        },
+        {
+          "coordinate": {
+            "place": "mid_atlantic",
+            "latitude": 30,
+            "longitude": -40,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "Open Atlantic Ocean far from land"
+          },
+          "result": {
+            "city": "Lajes das Flores",
+            "countryCode": "PT",
+            "distanceKm": 1316.8,
+            "note": "PPL, pop 3,907"
+          },
+          "passed": false,
+          "reason": "Expected empty open-water result, got Lajes das Flores (PT)"
+        },
+        {
+          "coordinate": {
+            "place": "mid_pacific",
+            "latitude": 0,
+            "longitude": -140,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "Equatorial Pacific Ocean far from land"
+          },
+          "result": {
+            "city": "Taiohae",
+            "countryCode": "PF",
+            "distanceKm": 990.9,
+            "note": "PPLA, pop 1,224"
+          },
+          "passed": false,
+          "reason": "Expected empty open-water result, got Taiohae (PF)"
+        },
+        {
+          "coordinate": {
+            "place": "english_channel",
+            "latitude": 50.35,
+            "longitude": -0.5,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "International waters in the English Channel"
+          },
+          "result": {
+            "city": "Selsey",
+            "countryCode": "GB",
+            "distanceKm": 47.5,
+            "note": "PPL, pop 10,550"
+          },
+          "passed": false,
+          "reason": "Expected empty open-water result, got Selsey (GB)"
+        }
+      ]
+    },
+    {
+      "id": "cities15000",
+      "label": "GeoNames cities15000",
+      "kind": "offline",
+      "passed": 4,
+      "total": 26,
+      "accuracyPct": 15.4,
+      "byCategory": [
+        {
+          "category": "airport",
+          "passed": 0,
+          "total": 5
+        },
+        {
+          "category": "borough",
+          "passed": 0,
+          "total": 5
+        },
+        {
+          "category": "outer_neighborhood",
+          "passed": 0,
+          "total": 4
+        },
+        {
+          "category": "border_river",
+          "passed": 0,
+          "total": 5
+        },
+        {
+          "category": "adjacent_city",
+          "passed": 4,
+          "total": 4
+        },
+        {
+          "category": "open_water",
+          "passed": 0,
+          "total": 3
+        }
+      ],
+      "entries": [
+        {
+          "coordinate": {
+            "place": "heathrow",
+            "latitude": 51.47,
+            "longitude": -0.4543,
+            "expectedCity": "London",
+            "expectedCountry": "GB",
+            "category": "airport",
+            "notes": "Inside London Borough of Hillingdon (Greater London)"
+          },
+          "result": {
+            "city": "Feltham",
+            "countryCode": "GB",
+            "distanceKm": 3.9,
+            "note": "PPL, pop 63,368"
+          },
+          "passed": false,
+          "reason": "Expected London, got Feltham"
+        },
+        {
+          "coordinate": {
+            "place": "frankfurt",
+            "latitude": 50.0379,
+            "longitude": 8.5622,
+            "expectedCity": "Frankfurt",
+            "expectedCountry": "DE",
+            "category": "airport",
+            "notes": "Inside Frankfurt am Main city limits (Flughafen district)"
+          },
+          "result": {
+            "city": "Mörfelden-Walldorf",
+            "countryCode": "DE",
+            "distanceKm": 5,
+            "note": "PPL, pop 32,753"
+          },
+          "passed": false,
+          "reason": "Expected Frankfurt, got Mörfelden-Walldorf"
+        },
+        {
+          "coordinate": {
+            "place": "ohare",
+            "latitude": 41.9742,
+            "longitude": -87.9073,
+            "expectedCity": "Chicago",
+            "expectedCountry": "US",
+            "category": "airport",
+            "notes": "Connected to Chicago via narrow annexed corridor"
+          },
+          "result": {
+            "city": "Bensenville",
+            "countryCode": "US",
+            "distanceKm": 3.4,
+            "note": "PPL, pop 18,440"
+          },
+          "passed": false,
+          "reason": "Expected Chicago, got Bensenville"
+        },
+        {
+          "coordinate": {
+            "place": "haneda",
+            "latitude": 35.5494,
+            "longitude": 139.7798,
+            "expectedCity": "Tokyo",
+            "expectedCountry": "JP",
+            "category": "airport",
+            "notes": "Inside Ota special ward of Tokyo"
+          },
+          "result": {
+            "city": "Kamata",
+            "countryCode": "JP",
+            "distanceKm": 5.5,
+            "note": "PPLX, pop 22,939"
+          },
+          "passed": false,
+          "reason": "Expected Tokyo, got Kamata"
+        },
+        {
+          "coordinate": {
+            "place": "changi",
+            "latitude": 1.3644,
+            "longitude": 103.9915,
+            "expectedCity": "Singapore",
+            "expectedCountry": "SG",
+            "category": "airport",
+            "notes": "Eastern edge of Singapore"
+          },
+          "result": {
+            "city": "Loyang",
+            "countryCode": "SG",
+            "distanceKm": 2.7,
+            "note": "PPLX, pop 15,340"
+          },
+          "passed": false,
+          "reason": "Expected Singapore, got Loyang"
+        },
+        {
+          "coordinate": {
+            "place": "shibuya",
+            "latitude": 35.6595,
+            "longitude": 139.7004,
+            "expectedCity": "Tokyo",
+            "expectedCountry": "JP",
+            "category": "borough",
+            "notes": "Shibuya special ward of Tokyo"
+          },
+          "result": {
+            "city": "Shibuya",
+            "countryCode": "JP",
+            "distanceKm": 0.6,
+            "note": "PPLX, pop 230,609"
+          },
+          "passed": false,
+          "reason": "Expected Tokyo, got Shibuya"
+        },
+        {
+          "coordinate": {
+            "place": "brooklyn",
+            "latitude": 40.6782,
+            "longitude": -73.9442,
+            "expectedCity": "New York City",
+            "expectedCountry": "US",
+            "category": "borough",
+            "notes": "Brooklyn borough of New York City"
+          },
+          "result": {
+            "city": "Bushwick",
+            "countryCode": "US",
+            "distanceKm": 2.8,
+            "note": "PPLX, pop 112,620"
+          },
+          "passed": false,
+          "reason": "Expected New York City, got Bushwick"
+        },
+        {
+          "coordinate": {
+            "place": "canary_wharf",
+            "latitude": 51.5054,
+            "longitude": -0.0235,
+            "expectedCity": "London",
+            "expectedCountry": "GB",
+            "category": "borough",
+            "notes": "Tower Hamlets borough in London"
+          },
+          "result": {
+            "city": "Canary Wharf",
+            "countryCode": "GB",
+            "distanceKm": 0.2,
+            "note": "PPLX, pop 73,390"
+          },
+          "passed": false,
+          "reason": "Expected London, got Canary Wharf"
+        },
+        {
+          "coordinate": {
+            "place": "charlottenburg",
+            "latitude": 52.517,
+            "longitude": 13.3041,
+            "expectedCity": "Berlin",
+            "expectedCountry": "DE",
+            "category": "borough",
+            "notes": "Charlottenburg-Wilmersdorf borough in Berlin"
+          },
+          "result": {
+            "city": "Charlottenburg",
+            "countryCode": "DE",
+            "distanceKm": 1.4,
+            "note": "PPLX, pop 129,359"
+          },
+          "passed": false,
+          "reason": "Expected Berlin, got Charlottenburg"
+        },
+        {
+          "coordinate": {
+            "place": "montmartre",
+            "latitude": 48.8867,
+            "longitude": 2.3431,
+            "expectedCity": "Paris",
+            "expectedCountry": "FR",
+            "category": "borough",
+            "notes": "18th arrondissement of Paris"
+          },
+          "result": {
+            "city": "Paris 18 Buttes-Montmartre",
+            "countryCode": "FR",
+            "distanceKm": 0.7,
+            "note": "PPL, pop 183,127"
+          },
+          "passed": false,
+          "reason": "Expected Paris, got Paris 18 Buttes-Montmartre"
+        },
+        {
+          "coordinate": {
+            "place": "venice_beach",
+            "latitude": 33.985,
+            "longitude": -118.4695,
+            "expectedCity": "Los Angeles",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "Los Angeles coastal neighborhood adjacent to Santa Monica"
+          },
+          "result": {
+            "city": "Venice",
+            "countryCode": "US",
+            "distanceKm": 1.1,
+            "note": "PPLX, pop 40,885"
+          },
+          "passed": false,
+          "reason": "Expected Los Angeles, got Venice"
+        },
+        {
+          "coordinate": {
+            "place": "la_jolla",
+            "latitude": 32.8328,
+            "longitude": -117.2713,
+            "expectedCity": "San Diego",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "San Diego coastal neighborhood"
+          },
+          "result": {
+            "city": "La Jolla",
+            "countryCode": "US",
+            "distanceKm": 1.6,
+            "note": "PPLX, pop 42,808"
+          },
+          "passed": false,
+          "reason": "Expected San Diego, got La Jolla"
+        },
+        {
+          "coordinate": {
+            "place": "staten_island",
+            "latitude": 40.5795,
+            "longitude": -74.1502,
+            "expectedCity": "New York City",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "Staten Island borough of New York City"
+          },
+          "result": {
+            "city": "New Springville",
+            "countryCode": "US",
+            "distanceKm": 1.9,
+            "note": "PPLX, pop 20,756"
+          },
+          "passed": false,
+          "reason": "Expected New York City, got New Springville"
+        },
+        {
+          "coordinate": {
+            "place": "spandau",
+            "latitude": 52.5363,
+            "longitude": 13.2003,
+            "expectedCity": "Berlin",
+            "expectedCountry": "DE",
+            "category": "outer_neighborhood",
+            "notes": "Western borough of Berlin adjacent to Falkensee"
+          },
+          "result": {
+            "city": "Wilhelmstadt",
+            "countryCode": "DE",
+            "distanceKm": 1.6,
+            "note": "PPLX, pop 40,463"
+          },
+          "passed": false,
+          "reason": "Expected Berlin, got Wilhelmstadt"
+        },
+        {
+          "coordinate": {
+            "place": "windsor",
+            "latitude": 42.3174,
+            "longitude": -83.0419,
+            "expectedCity": "Windsor",
+            "expectedCountry": "CA",
+            "category": "border_river",
+            "notes": "Canadian riverfront opposite Detroit across the Detroit River"
+          },
+          "result": {
+            "city": "Detroit",
+            "countryCode": "US",
+            "distanceKm": 1.6,
+            "note": "PPLA2, pop 645,705"
+          },
+          "passed": false,
+          "reason": "Wrong country: expected CA, got US"
+        },
+        {
+          "coordinate": {
+            "place": "basel_north",
+            "latitude": 47.5846,
+            "longitude": 7.5892,
+            "expectedCity": "Basel",
+            "expectedCountry": "CH",
+            "category": "border_river",
+            "notes": "Kleinhueningen in Basel near the French and German tripoint"
+          },
+          "result": {
+            "city": "Saint-Louis",
+            "countryCode": "FR",
+            "distanceKm": 2.4,
+            "note": "PPL, pop 20,871"
+          },
+          "passed": false,
+          "reason": "Wrong country: expected CH, got FR"
+        },
+        {
+          "coordinate": {
+            "place": "ciudad_juarez",
+            "latitude": 31.747,
+            "longitude": -106.486,
+            "expectedCity": "Ciudad Juárez",
+            "expectedCountry": "MX",
+            "category": "border_river",
+            "notes": "Mexican riverfront opposite El Paso across the Rio Grande"
+          },
+          "result": {
+            "city": "El Paso",
+            "countryCode": "US",
+            "distanceKm": 1.3,
+            "note": "PPLA2, pop 678,815"
+          },
+          "passed": false,
+          "reason": "Wrong country: expected MX, got US"
+        },
+        {
+          "coordinate": {
+            "place": "strasbourg_rhin",
+            "latitude": 48.5734,
+            "longitude": 7.798,
+            "expectedCity": "Strasbourg",
+            "expectedCountry": "FR",
+            "category": "border_river",
+            "notes": "Port du Rhin opposite Kehl across the Rhine"
+          },
+          "result": {
+            "city": "Kehl",
+            "countryCode": "DE",
+            "distanceKm": 1.3,
+            "note": "PPL, pop 39,584"
+          },
+          "passed": false,
+          "reason": "Wrong country: expected FR, got DE"
+        },
+        {
+          "coordinate": {
+            "place": "woodlands_sg",
+            "latitude": 1.4526,
+            "longitude": 103.7784,
+            "expectedCity": "Singapore",
+            "expectedCountry": "SG",
+            "category": "border_river",
+            "notes": "Woodlands Waterfront opposite Johor Bahru across the Johor Strait"
+          },
+          "result": {
+            "city": "Woodlands",
+            "countryCode": "SG",
+            "distanceKm": 2,
+            "note": "PPL, pop 254,440"
+          },
+          "passed": false,
+          "reason": "Expected Singapore, got Woodlands"
+        },
+        {
+          "coordinate": {
+            "place": "santa_monica",
+            "latitude": 34.0195,
+            "longitude": -118.4912,
+            "expectedCity": "Santa Monica",
+            "expectedCountry": "US",
+            "category": "adjacent_city",
+            "notes": "Independent municipality bordering Los Angeles"
+          },
+          "result": {
+            "city": "Santa Monica",
+            "countryCode": "US",
+            "distanceKm": 0,
+            "note": "PPL, pop 93,220"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "cambridge_ma",
+            "latitude": 42.3736,
+            "longitude": -71.1097,
+            "expectedCity": "Cambridge",
+            "expectedCountry": "US",
+            "category": "adjacent_city",
+            "notes": "Independent municipality across the Charles River from Boston"
+          },
+          "result": {
+            "city": "Cambridge",
+            "countryCode": "US",
+            "distanceKm": 0.4,
+            "note": "PPL, pop 110,402"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "yokohama_station",
+            "latitude": 35.4658,
+            "longitude": 139.6223,
+            "expectedCity": "Yokohama",
+            "expectedCountry": "JP",
+            "category": "adjacent_city",
+            "notes": "Major independent city south of Tokyo"
+          },
+          "result": {
+            "city": "Yokohama",
+            "countryCode": "JP",
+            "distanceKm": 4.4,
+            "note": "PPLA, pop 3,777,491"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "potsdam",
+            "latitude": 52.3906,
+            "longitude": 13.0645,
+            "expectedCity": "Potsdam",
+            "expectedCountry": "DE",
+            "category": "adjacent_city",
+            "notes": "Independent state capital bordering Berlin"
+          },
+          "result": {
+            "city": "Potsdam",
+            "countryCode": "DE",
+            "distanceKm": 0.9,
+            "note": "PPLA, pop 184,754"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "mid_atlantic",
+            "latitude": 30,
+            "longitude": -40,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "Open Atlantic Ocean far from land"
+          },
+          "result": {
+            "city": "Ponta Delgada",
+            "countryCode": "PT",
+            "distanceKm": 1575.5,
+            "note": "PPLA, pop 20,056"
+          },
+          "passed": false,
+          "reason": "Expected empty open-water result, got Ponta Delgada (PT)"
+        },
+        {
+          "coordinate": {
+            "place": "mid_pacific",
+            "latitude": 0,
+            "longitude": -140,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "Equatorial Pacific Ocean far from land"
+          },
+          "result": {
+            "city": "Papeete",
+            "countryCode": "PF",
+            "distanceKm": 2213.1,
+            "note": "PPLC, pop 26,357"
+          },
+          "passed": false,
+          "reason": "Expected empty open-water result, got Papeete (PF)"
+        },
+        {
+          "coordinate": {
+            "place": "english_channel",
+            "latitude": 50.35,
+            "longitude": -0.5,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "International waters in the English Channel"
+          },
+          "result": {
+            "city": "Bognor Regis",
+            "countryCode": "GB",
+            "distanceKm": 49.7,
+            "note": "PPL, pop 63,885"
+          },
+          "passed": false,
+          "reason": "Expected empty open-water result, got Bognor Regis (GB)"
+        }
+      ]
+    },
+    {
+      "id": "15k-no-pplx",
+      "label": "GeoNames 15k, no PPLX",
+      "kind": "offline",
+      "passed": 7,
+      "total": 26,
+      "accuracyPct": 26.9,
+      "byCategory": [
+        {
+          "category": "airport",
+          "passed": 0,
+          "total": 5
+        },
+        {
+          "category": "borough",
+          "passed": 2,
+          "total": 5
+        },
+        {
+          "category": "outer_neighborhood",
+          "passed": 1,
+          "total": 4
+        },
+        {
+          "category": "border_river",
+          "passed": 0,
+          "total": 5
+        },
+        {
+          "category": "adjacent_city",
+          "passed": 4,
+          "total": 4
+        },
+        {
+          "category": "open_water",
+          "passed": 0,
+          "total": 3
+        }
+      ],
+      "entries": [
+        {
+          "coordinate": {
+            "place": "heathrow",
+            "latitude": 51.47,
+            "longitude": -0.4543,
+            "expectedCity": "London",
+            "expectedCountry": "GB",
+            "category": "airport",
+            "notes": "Inside London Borough of Hillingdon (Greater London)"
+          },
+          "result": {
+            "city": "Feltham",
+            "countryCode": "GB",
+            "distanceKm": 3.9,
+            "note": "PPL, pop 63,368"
+          },
+          "passed": false,
+          "reason": "Expected London, got Feltham"
+        },
+        {
+          "coordinate": {
+            "place": "frankfurt",
+            "latitude": 50.0379,
+            "longitude": 8.5622,
+            "expectedCity": "Frankfurt",
+            "expectedCountry": "DE",
+            "category": "airport",
+            "notes": "Inside Frankfurt am Main city limits (Flughafen district)"
+          },
+          "result": {
+            "city": "Mörfelden-Walldorf",
+            "countryCode": "DE",
+            "distanceKm": 5,
+            "note": "PPL, pop 32,753"
+          },
+          "passed": false,
+          "reason": "Expected Frankfurt, got Mörfelden-Walldorf"
+        },
+        {
+          "coordinate": {
+            "place": "ohare",
+            "latitude": 41.9742,
+            "longitude": -87.9073,
+            "expectedCity": "Chicago",
+            "expectedCountry": "US",
+            "category": "airport",
+            "notes": "Connected to Chicago via narrow annexed corridor"
+          },
+          "result": {
+            "city": "Bensenville",
+            "countryCode": "US",
+            "distanceKm": 3.4,
+            "note": "PPL, pop 18,440"
+          },
+          "passed": false,
+          "reason": "Expected Chicago, got Bensenville"
+        },
+        {
+          "coordinate": {
+            "place": "haneda",
+            "latitude": 35.5494,
+            "longitude": 139.7798,
+            "expectedCity": "Tokyo",
+            "expectedCountry": "JP",
+            "category": "airport",
+            "notes": "Inside Ota special ward of Tokyo"
+          },
+          "result": {
+            "city": "Ōta",
+            "countryCode": "JP",
+            "distanceKm": 5.9,
+            "note": "PPLA2, pop 748,081"
+          },
+          "passed": false,
+          "reason": "Expected Tokyo, got Ōta"
+        },
+        {
+          "coordinate": {
+            "place": "changi",
+            "latitude": 1.3644,
+            "longitude": 103.9915,
+            "expectedCity": "Singapore",
+            "expectedCountry": "SG",
+            "category": "airport",
+            "notes": "Eastern edge of Singapore"
+          },
+          "result": {
+            "city": "Kampong Loyang",
+            "countryCode": "SG",
+            "distanceKm": 3.9,
+            "note": "PPL, pop 15,340"
+          },
+          "passed": false,
+          "reason": "Expected Singapore, got Kampong Loyang"
+        },
+        {
+          "coordinate": {
+            "place": "shibuya",
+            "latitude": 35.6595,
+            "longitude": 139.7004,
+            "expectedCity": "Tokyo",
+            "expectedCountry": "JP",
+            "category": "borough",
+            "notes": "Shibuya special ward of Tokyo"
+          },
+          "result": {
+            "city": "Tokyo",
+            "countryCode": "JP",
+            "distanceKm": 3.4,
+            "note": "PPLC, pop 9,733,276"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "brooklyn",
+            "latitude": 40.6782,
+            "longitude": -73.9442,
+            "expectedCity": "New York City",
+            "expectedCountry": "US",
+            "category": "borough",
+            "notes": "Brooklyn borough of New York City"
+          },
+          "result": {
+            "city": "Brooklyn",
+            "countryCode": "US",
+            "distanceKm": 3.2,
+            "note": "PPLA2, pop 2,736,074"
+          },
+          "passed": false,
+          "reason": "Expected New York City, got Brooklyn"
+        },
+        {
+          "coordinate": {
+            "place": "canary_wharf",
+            "latitude": 51.5054,
+            "longitude": -0.0235,
+            "expectedCity": "London",
+            "expectedCountry": "GB",
+            "category": "borough",
+            "notes": "Tower Hamlets borough in London"
+          },
+          "result": {
+            "city": "Stepney",
+            "countryCode": "GB",
+            "distanceKm": 1.9,
+            "note": "PPL, pop 16,238"
+          },
+          "passed": false,
+          "reason": "Expected London, got Stepney"
+        },
+        {
+          "coordinate": {
+            "place": "charlottenburg",
+            "latitude": 52.517,
+            "longitude": 13.3041,
+            "expectedCity": "Berlin",
+            "expectedCountry": "DE",
+            "category": "borough",
+            "notes": "Charlottenburg-Wilmersdorf borough in Berlin"
+          },
+          "result": {
+            "city": "Berlin",
+            "countryCode": "DE",
+            "distanceKm": 7.2,
+            "note": "PPLC, pop 3,426,354"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "montmartre",
+            "latitude": 48.8867,
+            "longitude": 2.3431,
+            "expectedCity": "Paris",
+            "expectedCountry": "FR",
+            "category": "borough",
+            "notes": "18th arrondissement of Paris"
+          },
+          "result": {
+            "city": "Paris 18 Buttes-Montmartre",
+            "countryCode": "FR",
+            "distanceKm": 0.7,
+            "note": "PPL, pop 183,127"
+          },
+          "passed": false,
+          "reason": "Expected Paris, got Paris 18 Buttes-Montmartre"
+        },
+        {
+          "coordinate": {
+            "place": "venice_beach",
+            "latitude": 33.985,
+            "longitude": -118.4695,
+            "expectedCity": "Los Angeles",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "Los Angeles coastal neighborhood adjacent to Santa Monica"
+          },
+          "result": {
+            "city": "Santa Monica",
+            "countryCode": "US",
+            "distanceKm": 4.3,
+            "note": "PPL, pop 93,220"
+          },
+          "passed": false,
+          "reason": "Expected Los Angeles, got Santa Monica"
+        },
+        {
+          "coordinate": {
+            "place": "la_jolla",
+            "latitude": 32.8328,
+            "longitude": -117.2713,
+            "expectedCity": "San Diego",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "San Diego coastal neighborhood"
+          },
+          "result": {
+            "city": "San Diego",
+            "countryCode": "US",
+            "distanceKm": 16.4,
+            "note": "PPLA2, pop 1,404,452"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "staten_island",
+            "latitude": 40.5795,
+            "longitude": -74.1502,
+            "expectedCity": "New York City",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "Staten Island borough of New York City"
+          },
+          "result": {
+            "city": "Staten Island",
+            "countryCode": "US",
+            "distanceKm": 2.1,
+            "note": "PPLA2, pop 468,730"
+          },
+          "passed": false,
+          "reason": "Expected New York City, got Staten Island"
+        },
+        {
+          "coordinate": {
+            "place": "spandau",
+            "latitude": 52.5363,
+            "longitude": 13.2003,
+            "expectedCity": "Berlin",
+            "expectedCountry": "DE",
+            "category": "outer_neighborhood",
+            "notes": "Western borough of Berlin adjacent to Falkensee"
+          },
+          "result": {
+            "city": "Falkensee",
+            "countryCode": "DE",
+            "distanceKm": 8.2,
+            "note": "PPLA4, pop 37,468"
+          },
+          "passed": false,
+          "reason": "Expected Berlin, got Falkensee"
+        },
+        {
+          "coordinate": {
+            "place": "windsor",
+            "latitude": 42.3174,
+            "longitude": -83.0419,
+            "expectedCity": "Windsor",
+            "expectedCountry": "CA",
+            "category": "border_river",
+            "notes": "Canadian riverfront opposite Detroit across the Detroit River"
+          },
+          "result": {
+            "city": "Detroit",
+            "countryCode": "US",
+            "distanceKm": 1.6,
+            "note": "PPLA2, pop 645,705"
+          },
+          "passed": false,
+          "reason": "Wrong country: expected CA, got US"
+        },
+        {
+          "coordinate": {
+            "place": "basel_north",
+            "latitude": 47.5846,
+            "longitude": 7.5892,
+            "expectedCity": "Basel",
+            "expectedCountry": "CH",
+            "category": "border_river",
+            "notes": "Kleinhueningen in Basel near the French and German tripoint"
+          },
+          "result": {
+            "city": "Saint-Louis",
+            "countryCode": "FR",
+            "distanceKm": 2.4,
+            "note": "PPL, pop 20,871"
+          },
+          "passed": false,
+          "reason": "Wrong country: expected CH, got FR"
+        },
+        {
+          "coordinate": {
+            "place": "ciudad_juarez",
+            "latitude": 31.747,
+            "longitude": -106.486,
+            "expectedCity": "Ciudad Juárez",
+            "expectedCountry": "MX",
+            "category": "border_river",
+            "notes": "Mexican riverfront opposite El Paso across the Rio Grande"
+          },
+          "result": {
+            "city": "El Paso",
+            "countryCode": "US",
+            "distanceKm": 1.3,
+            "note": "PPLA2, pop 678,815"
+          },
+          "passed": false,
+          "reason": "Wrong country: expected MX, got US"
+        },
+        {
+          "coordinate": {
+            "place": "strasbourg_rhin",
+            "latitude": 48.5734,
+            "longitude": 7.798,
+            "expectedCity": "Strasbourg",
+            "expectedCountry": "FR",
+            "category": "border_river",
+            "notes": "Port du Rhin opposite Kehl across the Rhine"
+          },
+          "result": {
+            "city": "Kehl",
+            "countryCode": "DE",
+            "distanceKm": 1.3,
+            "note": "PPL, pop 39,584"
+          },
+          "passed": false,
+          "reason": "Wrong country: expected FR, got DE"
+        },
+        {
+          "coordinate": {
+            "place": "woodlands_sg",
+            "latitude": 1.4526,
+            "longitude": 103.7784,
+            "expectedCity": "Singapore",
+            "expectedCountry": "SG",
+            "category": "border_river",
+            "notes": "Woodlands Waterfront opposite Johor Bahru across the Johor Strait"
+          },
+          "result": {
+            "city": "Woodlands",
+            "countryCode": "SG",
+            "distanceKm": 2,
+            "note": "PPL, pop 254,440"
+          },
+          "passed": false,
+          "reason": "Expected Singapore, got Woodlands"
+        },
+        {
+          "coordinate": {
+            "place": "santa_monica",
+            "latitude": 34.0195,
+            "longitude": -118.4912,
+            "expectedCity": "Santa Monica",
+            "expectedCountry": "US",
+            "category": "adjacent_city",
+            "notes": "Independent municipality bordering Los Angeles"
+          },
+          "result": {
+            "city": "Santa Monica",
+            "countryCode": "US",
+            "distanceKm": 0,
+            "note": "PPL, pop 93,220"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "cambridge_ma",
+            "latitude": 42.3736,
+            "longitude": -71.1097,
+            "expectedCity": "Cambridge",
+            "expectedCountry": "US",
+            "category": "adjacent_city",
+            "notes": "Independent municipality across the Charles River from Boston"
+          },
+          "result": {
+            "city": "Cambridge",
+            "countryCode": "US",
+            "distanceKm": 0.4,
+            "note": "PPL, pop 110,402"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "yokohama_station",
+            "latitude": 35.4658,
+            "longitude": 139.6223,
+            "expectedCity": "Yokohama",
+            "expectedCountry": "JP",
+            "category": "adjacent_city",
+            "notes": "Major independent city south of Tokyo"
+          },
+          "result": {
+            "city": "Yokohama",
+            "countryCode": "JP",
+            "distanceKm": 4.4,
+            "note": "PPLA, pop 3,777,491"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "potsdam",
+            "latitude": 52.3906,
+            "longitude": 13.0645,
+            "expectedCity": "Potsdam",
+            "expectedCountry": "DE",
+            "category": "adjacent_city",
+            "notes": "Independent state capital bordering Berlin"
+          },
+          "result": {
+            "city": "Potsdam",
+            "countryCode": "DE",
+            "distanceKm": 0.9,
+            "note": "PPLA, pop 184,754"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "mid_atlantic",
+            "latitude": 30,
+            "longitude": -40,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "Open Atlantic Ocean far from land"
+          },
+          "result": {
+            "city": "Ponta Delgada",
+            "countryCode": "PT",
+            "distanceKm": 1575.5,
+            "note": "PPLA, pop 20,056"
+          },
+          "passed": false,
+          "reason": "Expected empty open-water result, got Ponta Delgada (PT)"
+        },
+        {
+          "coordinate": {
+            "place": "mid_pacific",
+            "latitude": 0,
+            "longitude": -140,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "Equatorial Pacific Ocean far from land"
+          },
+          "result": {
+            "city": "Papeete",
+            "countryCode": "PF",
+            "distanceKm": 2213.1,
+            "note": "PPLC, pop 26,357"
+          },
+          "passed": false,
+          "reason": "Expected empty open-water result, got Papeete (PF)"
+        },
+        {
+          "coordinate": {
+            "place": "english_channel",
+            "latitude": 50.35,
+            "longitude": -0.5,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "International waters in the English Channel"
+          },
+          "result": {
+            "city": "Bognor Regis",
+            "countryCode": "GB",
+            "distanceKm": 49.7,
+            "note": "PPL, pop 63,885"
+          },
+          "passed": false,
+          "reason": "Expected empty open-water result, got Bognor Regis (GB)"
+        }
+      ]
+    },
+    {
+      "id": "nominatim",
+      "label": "OSM Nominatim (zoom=10)",
+      "kind": "boundary",
+      "passed": 24,
+      "total": 26,
+      "accuracyPct": 92.3,
+      "byCategory": [
+        {
+          "category": "airport",
+          "passed": 4,
+          "total": 5
+        },
+        {
+          "category": "borough",
+          "passed": 4,
+          "total": 5
+        },
+        {
+          "category": "outer_neighborhood",
+          "passed": 4,
+          "total": 4
+        },
+        {
+          "category": "border_river",
+          "passed": 5,
+          "total": 5
+        },
+        {
+          "category": "adjacent_city",
+          "passed": 4,
+          "total": 4
+        },
+        {
+          "category": "open_water",
+          "passed": 3,
+          "total": 3
+        }
+      ],
+      "entries": [
+        {
+          "coordinate": {
+            "place": "heathrow",
+            "latitude": 51.47,
+            "longitude": -0.4543,
+            "expectedCity": "London",
+            "expectedCountry": "GB",
+            "category": "airport",
+            "notes": "Inside London Borough of Hillingdon (Greater London)"
+          },
+          "result": {
+            "city": "Greater London",
+            "countryCode": "GB",
+            "note": "name: London Borough of Hillingdon"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "frankfurt",
+            "latitude": 50.0379,
+            "longitude": 8.5622,
+            "expectedCity": "Frankfurt",
+            "expectedCountry": "DE",
+            "category": "airport",
+            "notes": "Inside Frankfurt am Main city limits (Flughafen district)"
+          },
+          "result": {
+            "city": "Frankfurt",
+            "countryCode": "DE"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "ohare",
+            "latitude": 41.9742,
+            "longitude": -87.9073,
+            "expectedCity": "Chicago",
+            "expectedCountry": "US",
+            "category": "airport",
+            "notes": "Connected to Chicago via narrow annexed corridor"
+          },
+          "result": {
+            "city": "Chicago",
+            "countryCode": "US"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "haneda",
+            "latitude": 35.5494,
+            "longitude": 139.7798,
+            "expectedCity": "Tokyo",
+            "expectedCountry": "JP",
+            "category": "airport",
+            "notes": "Inside Ota special ward of Tokyo"
+          },
+          "result": {
+            "city": "Ota",
+            "countryCode": "JP"
+          },
+          "passed": false,
+          "reason": "Expected Tokyo, got Ota"
+        },
+        {
+          "coordinate": {
+            "place": "changi",
+            "latitude": 1.3644,
+            "longitude": 103.9915,
+            "expectedCity": "Singapore",
+            "expectedCountry": "SG",
+            "category": "airport",
+            "notes": "Eastern edge of Singapore"
+          },
+          "result": {
+            "city": "Singapore",
+            "countryCode": "SG"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "shibuya",
+            "latitude": 35.6595,
+            "longitude": 139.7004,
+            "expectedCity": "Tokyo",
+            "expectedCountry": "JP",
+            "category": "borough",
+            "notes": "Shibuya special ward of Tokyo"
+          },
+          "result": {
+            "city": "Shibuya",
+            "countryCode": "JP"
+          },
+          "passed": false,
+          "reason": "Expected Tokyo, got Shibuya"
+        },
+        {
+          "coordinate": {
+            "place": "brooklyn",
+            "latitude": 40.6782,
+            "longitude": -73.9442,
+            "expectedCity": "New York City",
+            "expectedCountry": "US",
+            "category": "borough",
+            "notes": "Brooklyn borough of New York City"
+          },
+          "result": {
+            "city": "New York",
+            "countryCode": "US",
+            "note": "name: Brooklyn"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "canary_wharf",
+            "latitude": 51.5054,
+            "longitude": -0.0235,
+            "expectedCity": "London",
+            "expectedCountry": "GB",
+            "category": "borough",
+            "notes": "Tower Hamlets borough in London"
+          },
+          "result": {
+            "city": "Greater London",
+            "countryCode": "GB",
+            "note": "name: London Borough of Tower Hamlets"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "charlottenburg",
+            "latitude": 52.517,
+            "longitude": 13.3041,
+            "expectedCity": "Berlin",
+            "expectedCountry": "DE",
+            "category": "borough",
+            "notes": "Charlottenburg-Wilmersdorf borough in Berlin"
+          },
+          "result": {
+            "city": "Berlin",
+            "countryCode": "DE"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "montmartre",
+            "latitude": 48.8867,
+            "longitude": 2.3431,
+            "expectedCity": "Paris",
+            "expectedCountry": "FR",
+            "category": "borough",
+            "notes": "18th arrondissement of Paris"
+          },
+          "result": {
+            "city": "Paris",
+            "countryCode": "FR"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "venice_beach",
+            "latitude": 33.985,
+            "longitude": -118.4695,
+            "expectedCity": "Los Angeles",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "Los Angeles coastal neighborhood adjacent to Santa Monica"
+          },
+          "result": {
+            "city": "Los Angeles",
+            "countryCode": "US"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "la_jolla",
+            "latitude": 32.8328,
+            "longitude": -117.2713,
+            "expectedCity": "San Diego",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "San Diego coastal neighborhood"
+          },
+          "result": {
+            "city": "San Diego",
+            "countryCode": "US"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "staten_island",
+            "latitude": 40.5795,
+            "longitude": -74.1502,
+            "expectedCity": "New York City",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "Staten Island borough of New York City"
+          },
+          "result": {
+            "city": "New York",
+            "countryCode": "US",
+            "note": "name: Staten Island"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "spandau",
+            "latitude": 52.5363,
+            "longitude": 13.2003,
+            "expectedCity": "Berlin",
+            "expectedCountry": "DE",
+            "category": "outer_neighborhood",
+            "notes": "Western borough of Berlin adjacent to Falkensee"
+          },
+          "result": {
+            "city": "Berlin",
+            "countryCode": "DE"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "windsor",
+            "latitude": 42.3174,
+            "longitude": -83.0419,
+            "expectedCity": "Windsor",
+            "expectedCountry": "CA",
+            "category": "border_river",
+            "notes": "Canadian riverfront opposite Detroit across the Detroit River"
+          },
+          "result": {
+            "city": "Windsor",
+            "countryCode": "CA"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "basel_north",
+            "latitude": 47.5846,
+            "longitude": 7.5892,
+            "expectedCity": "Basel",
+            "expectedCountry": "CH",
+            "category": "border_river",
+            "notes": "Kleinhueningen in Basel near the French and German tripoint"
+          },
+          "result": {
+            "city": "Basel",
+            "countryCode": "CH"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "ciudad_juarez",
+            "latitude": 31.747,
+            "longitude": -106.486,
+            "expectedCity": "Ciudad Juárez",
+            "expectedCountry": "MX",
+            "category": "border_river",
+            "notes": "Mexican riverfront opposite El Paso across the Rio Grande"
+          },
+          "result": {
+            "city": "Ciudad Juárez",
+            "countryCode": "MX"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "strasbourg_rhin",
+            "latitude": 48.5734,
+            "longitude": 7.798,
+            "expectedCity": "Strasbourg",
+            "expectedCountry": "FR",
+            "category": "border_river",
+            "notes": "Port du Rhin opposite Kehl across the Rhine"
+          },
+          "result": {
+            "city": "Strasbourg",
+            "countryCode": "FR"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "woodlands_sg",
+            "latitude": 1.4526,
+            "longitude": 103.7784,
+            "expectedCity": "Singapore",
+            "expectedCountry": "SG",
+            "category": "border_river",
+            "notes": "Woodlands Waterfront opposite Johor Bahru across the Johor Strait"
+          },
+          "result": {
+            "city": "Singapore",
+            "countryCode": "SG"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "santa_monica",
+            "latitude": 34.0195,
+            "longitude": -118.4912,
+            "expectedCity": "Santa Monica",
+            "expectedCountry": "US",
+            "category": "adjacent_city",
+            "notes": "Independent municipality bordering Los Angeles"
+          },
+          "result": {
+            "city": "Santa Monica",
+            "countryCode": "US"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "cambridge_ma",
+            "latitude": 42.3736,
+            "longitude": -71.1097,
+            "expectedCity": "Cambridge",
+            "expectedCountry": "US",
+            "category": "adjacent_city",
+            "notes": "Independent municipality across the Charles River from Boston"
+          },
+          "result": {
+            "city": "Cambridge",
+            "countryCode": "US"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "yokohama_station",
+            "latitude": 35.4658,
+            "longitude": 139.6223,
+            "expectedCity": "Yokohama",
+            "expectedCountry": "JP",
+            "category": "adjacent_city",
+            "notes": "Major independent city south of Tokyo"
+          },
+          "result": {
+            "city": "Yokohama",
+            "countryCode": "JP"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "potsdam",
+            "latitude": 52.3906,
+            "longitude": 13.0645,
+            "expectedCity": "Potsdam",
+            "expectedCountry": "DE",
+            "category": "adjacent_city",
+            "notes": "Independent state capital bordering Berlin"
+          },
+          "result": {
+            "city": "Potsdam",
+            "countryCode": "DE"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "mid_atlantic",
+            "latitude": 30,
+            "longitude": -40,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "Open Atlantic Ocean far from land"
+          },
+          "result": {
+            "city": null,
+            "countryCode": null,
+            "note": "Unable to geocode"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "mid_pacific",
+            "latitude": 0,
+            "longitude": -140,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "Equatorial Pacific Ocean far from land"
+          },
+          "result": {
+            "city": null,
+            "countryCode": null,
+            "note": "Unable to geocode"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "english_channel",
+            "latitude": 50.35,
+            "longitude": -0.5,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "International waters in the English Channel"
+          },
+          "result": {
+            "city": null,
+            "countryCode": null,
+            "note": "Unable to geocode"
+          },
+          "passed": true,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "photon",
+      "label": "Photon (properties.city)",
+      "kind": "boundary",
+      "passed": 24,
+      "total": 26,
+      "accuracyPct": 92.3,
+      "byCategory": [
+        {
+          "category": "airport",
+          "passed": 4,
+          "total": 5
+        },
+        {
+          "category": "borough",
+          "passed": 5,
+          "total": 5
+        },
+        {
+          "category": "outer_neighborhood",
+          "passed": 4,
+          "total": 4
+        },
+        {
+          "category": "border_river",
+          "passed": 5,
+          "total": 5
+        },
+        {
+          "category": "adjacent_city",
+          "passed": 3,
+          "total": 4
+        },
+        {
+          "category": "open_water",
+          "passed": 3,
+          "total": 3
+        }
+      ],
+      "entries": [
+        {
+          "coordinate": {
+            "place": "heathrow",
+            "latitude": 51.47,
+            "longitude": -0.4543,
+            "expectedCity": "London",
+            "expectedCountry": "GB",
+            "category": "airport",
+            "notes": "Inside London Borough of Hillingdon (Greater London)"
+          },
+          "result": {
+            "city": "London",
+            "countryCode": "GB",
+            "note": "osm_value: unclassified"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "frankfurt",
+            "latitude": 50.0379,
+            "longitude": 8.5622,
+            "expectedCity": "Frankfurt",
+            "expectedCountry": "DE",
+            "category": "airport",
+            "notes": "Inside Frankfurt am Main city limits (Flughafen district)"
+          },
+          "result": {
+            "city": "Frankfurt",
+            "countryCode": "DE",
+            "note": "osm_value: warehouse"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "ohare",
+            "latitude": 41.9742,
+            "longitude": -87.9073,
+            "expectedCity": "Chicago",
+            "expectedCountry": "US",
+            "category": "airport",
+            "notes": "Connected to Chicago via narrow annexed corridor"
+          },
+          "result": {
+            "city": "Jefferson Township",
+            "countryCode": "US",
+            "note": "osm_value: service"
+          },
+          "passed": false,
+          "reason": "Expected Chicago, got Jefferson Township"
+        },
+        {
+          "coordinate": {
+            "place": "haneda",
+            "latitude": 35.5494,
+            "longitude": 139.7798,
+            "expectedCity": "Tokyo",
+            "expectedCountry": "JP",
+            "category": "airport",
+            "notes": "Inside Ota special ward of Tokyo"
+          },
+          "result": {
+            "city": "Tokyo",
+            "countryCode": "JP",
+            "note": "osm_value: postcode"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "changi",
+            "latitude": 1.3644,
+            "longitude": 103.9915,
+            "expectedCity": "Singapore",
+            "expectedCountry": "SG",
+            "category": "airport",
+            "notes": "Eastern edge of Singapore"
+          },
+          "result": {
+            "city": "Singapore",
+            "countryCode": "SG",
+            "note": "osm_value: drinking_water"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "shibuya",
+            "latitude": 35.6595,
+            "longitude": 139.7004,
+            "expectedCity": "Tokyo",
+            "expectedCountry": "JP",
+            "category": "borough",
+            "notes": "Shibuya special ward of Tokyo"
+          },
+          "result": {
+            "city": "Tokyo",
+            "countryCode": "JP",
+            "note": "osm_value: tertiary"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "brooklyn",
+            "latitude": 40.6782,
+            "longitude": -73.9442,
+            "expectedCity": "New York City",
+            "expectedCountry": "US",
+            "category": "borough",
+            "notes": "Brooklyn borough of New York City"
+          },
+          "result": {
+            "city": "New York",
+            "countryCode": "US",
+            "note": "osm_value: tertiary"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "canary_wharf",
+            "latitude": 51.5054,
+            "longitude": -0.0235,
+            "expectedCity": "London",
+            "expectedCountry": "GB",
+            "category": "borough",
+            "notes": "Tower Hamlets borough in London"
+          },
+          "result": {
+            "city": "London",
+            "countryCode": "GB",
+            "note": "osm_value: unclassified"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "charlottenburg",
+            "latitude": 52.517,
+            "longitude": 13.3041,
+            "expectedCity": "Berlin",
+            "expectedCountry": "DE",
+            "category": "borough",
+            "notes": "Charlottenburg-Wilmersdorf borough in Berlin"
+          },
+          "result": {
+            "city": "Berlin",
+            "countryCode": "DE",
+            "note": "osm_value: house"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "montmartre",
+            "latitude": 48.8867,
+            "longitude": 2.3431,
+            "expectedCity": "Paris",
+            "expectedCountry": "FR",
+            "category": "borough",
+            "notes": "18th arrondissement of Paris"
+          },
+          "result": {
+            "city": "Paris",
+            "countryCode": "FR",
+            "note": "osm_value: place_of_worship"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "venice_beach",
+            "latitude": 33.985,
+            "longitude": -118.4695,
+            "expectedCity": "Los Angeles",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "Los Angeles coastal neighborhood adjacent to Santa Monica"
+          },
+          "result": {
+            "city": "Los Angeles",
+            "countryCode": "US",
+            "note": "osm_value: bus_stop"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "la_jolla",
+            "latitude": 32.8328,
+            "longitude": -117.2713,
+            "expectedCity": "San Diego",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "San Diego coastal neighborhood"
+          },
+          "result": {
+            "city": "San Diego",
+            "countryCode": "US",
+            "note": "osm_value: secondary"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "staten_island",
+            "latitude": 40.5795,
+            "longitude": -74.1502,
+            "expectedCity": "New York City",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "Staten Island borough of New York City"
+          },
+          "result": {
+            "city": "New York",
+            "countryCode": "US",
+            "note": "osm_value: cycleway"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "spandau",
+            "latitude": 52.5363,
+            "longitude": 13.2003,
+            "expectedCity": "Berlin",
+            "expectedCountry": "DE",
+            "category": "outer_neighborhood",
+            "notes": "Western borough of Berlin adjacent to Falkensee"
+          },
+          "result": {
+            "city": "Berlin",
+            "countryCode": "DE",
+            "note": "osm_value: secondary"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "windsor",
+            "latitude": 42.3174,
+            "longitude": -83.0419,
+            "expectedCity": "Windsor",
+            "expectedCountry": "CA",
+            "category": "border_river",
+            "notes": "Canadian riverfront opposite Detroit across the Detroit River"
+          },
+          "result": {
+            "city": "Windsor",
+            "countryCode": "CA",
+            "note": "osm_value: postcode"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "basel_north",
+            "latitude": 47.5846,
+            "longitude": 7.5892,
+            "expectedCity": "Basel",
+            "expectedCountry": "CH",
+            "category": "border_river",
+            "notes": "Kleinhueningen in Basel near the French and German tripoint"
+          },
+          "result": {
+            "city": "Basel",
+            "countryCode": "CH",
+            "note": "osm_value: house"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "ciudad_juarez",
+            "latitude": 31.747,
+            "longitude": -106.486,
+            "expectedCity": "Ciudad Juárez",
+            "expectedCountry": "MX",
+            "category": "border_river",
+            "notes": "Mexican riverfront opposite El Paso across the Rio Grande"
+          },
+          "result": {
+            "city": "Ciudad Juárez",
+            "countryCode": "MX",
+            "note": "osm_value: trunk"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "strasbourg_rhin",
+            "latitude": 48.5734,
+            "longitude": 7.798,
+            "expectedCity": "Strasbourg",
+            "expectedCountry": "FR",
+            "category": "border_river",
+            "notes": "Port du Rhin opposite Kehl across the Rhine"
+          },
+          "result": {
+            "city": "Strasbourg",
+            "countryCode": "FR",
+            "note": "osm_value: tram"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "woodlands_sg",
+            "latitude": 1.4526,
+            "longitude": 103.7784,
+            "expectedCity": "Singapore",
+            "expectedCountry": "SG",
+            "category": "border_river",
+            "notes": "Woodlands Waterfront opposite Johor Bahru across the Johor Strait"
+          },
+          "result": {
+            "city": "Singapore",
+            "countryCode": "SG",
+            "note": "osm_value: cycleway"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "santa_monica",
+            "latitude": 34.0195,
+            "longitude": -118.4912,
+            "expectedCity": "Santa Monica",
+            "expectedCountry": "US",
+            "category": "adjacent_city",
+            "notes": "Independent municipality bordering Los Angeles"
+          },
+          "result": {
+            "city": null,
+            "countryCode": "US",
+            "note": "properties.name: Santa Monica, osm_value: city"
+          },
+          "passed": false,
+          "reason": "Missing city: expected Santa Monica, got null"
+        },
+        {
+          "coordinate": {
+            "place": "cambridge_ma",
+            "latitude": 42.3736,
+            "longitude": -71.1097,
+            "expectedCity": "Cambridge",
+            "expectedCountry": "US",
+            "category": "adjacent_city",
+            "notes": "Independent municipality across the Charles River from Boston"
+          },
+          "result": {
+            "city": "Cambridge",
+            "countryCode": "US",
+            "note": "osm_value: public_bookcase"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "yokohama_station",
+            "latitude": 35.4658,
+            "longitude": 139.6223,
+            "expectedCity": "Yokohama",
+            "expectedCountry": "JP",
+            "category": "adjacent_city",
+            "notes": "Major independent city south of Tokyo"
+          },
+          "result": {
+            "city": "Yokohama",
+            "countryCode": "JP",
+            "note": "osm_value: stop"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "potsdam",
+            "latitude": 52.3906,
+            "longitude": 13.0645,
+            "expectedCity": "Potsdam",
+            "expectedCountry": "DE",
+            "category": "adjacent_city",
+            "notes": "Independent state capital bordering Berlin"
+          },
+          "result": {
+            "city": "Potsdam",
+            "countryCode": "DE",
+            "note": "osm_value: primary"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "mid_atlantic",
+            "latitude": 30,
+            "longitude": -40,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "Open Atlantic Ocean far from land"
+          },
+          "result": {
+            "city": null,
+            "countryCode": null
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "mid_pacific",
+            "latitude": 0,
+            "longitude": -140,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "Equatorial Pacific Ocean far from land"
+          },
+          "result": {
+            "city": null,
+            "countryCode": null
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "english_channel",
+            "latitude": 50.35,
+            "longitude": -0.5,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "International waters in the English Channel"
+          },
+          "result": {
+            "city": null,
+            "countryCode": null
+          },
+          "passed": true,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "bigdatacloud",
+      "label": "BigDataCloud (free city API)",
+      "kind": "boundary",
+      "passed": 24,
+      "total": 26,
+      "accuracyPct": 92.3,
+      "byCategory": [
+        {
+          "category": "airport",
+          "passed": 5,
+          "total": 5
+        },
+        {
+          "category": "borough",
+          "passed": 5,
+          "total": 5
+        },
+        {
+          "category": "outer_neighborhood",
+          "passed": 4,
+          "total": 4
+        },
+        {
+          "category": "border_river",
+          "passed": 5,
+          "total": 5
+        },
+        {
+          "category": "adjacent_city",
+          "passed": 2,
+          "total": 4
+        },
+        {
+          "category": "open_water",
+          "passed": 3,
+          "total": 3
+        }
+      ],
+      "entries": [
+        {
+          "coordinate": {
+            "place": "heathrow",
+            "latitude": 51.47,
+            "longitude": -0.4543,
+            "expectedCity": "London",
+            "expectedCountry": "GB",
+            "category": "airport",
+            "notes": "Inside London Borough of Hillingdon (Greater London)"
+          },
+          "result": {
+            "city": "London",
+            "countryCode": "GB",
+            "note": "locality: Hillingdon"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "frankfurt",
+            "latitude": 50.0379,
+            "longitude": 8.5622,
+            "expectedCity": "Frankfurt",
+            "expectedCountry": "DE",
+            "category": "airport",
+            "notes": "Inside Frankfurt am Main city limits (Flughafen district)"
+          },
+          "result": {
+            "city": "Frankfurt am Main",
+            "countryCode": "DE",
+            "note": "locality: Frankfurt-Flughafen"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "ohare",
+            "latitude": 41.9742,
+            "longitude": -87.9073,
+            "expectedCity": "Chicago",
+            "expectedCountry": "US",
+            "category": "airport",
+            "notes": "Connected to Chicago via narrow annexed corridor"
+          },
+          "result": {
+            "city": "Chicago",
+            "countryCode": "US"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "haneda",
+            "latitude": 35.5494,
+            "longitude": 139.7798,
+            "expectedCity": "Tokyo",
+            "expectedCountry": "JP",
+            "category": "airport",
+            "notes": "Inside Ota special ward of Tokyo"
+          },
+          "result": {
+            "city": "Tokyo",
+            "countryCode": "JP",
+            "note": "locality: Ota-ku"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "changi",
+            "latitude": 1.3644,
+            "longitude": 103.9915,
+            "expectedCity": "Singapore",
+            "expectedCountry": "SG",
+            "category": "airport",
+            "notes": "Eastern edge of Singapore"
+          },
+          "result": {
+            "city": "Singapore",
+            "countryCode": "SG",
+            "note": "locality: Changi"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "shibuya",
+            "latitude": 35.6595,
+            "longitude": 139.7004,
+            "expectedCity": "Tokyo",
+            "expectedCountry": "JP",
+            "category": "borough",
+            "notes": "Shibuya special ward of Tokyo"
+          },
+          "result": {
+            "city": "Tokyo",
+            "countryCode": "JP",
+            "note": "locality: Shibuya"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "brooklyn",
+            "latitude": 40.6782,
+            "longitude": -73.9442,
+            "expectedCity": "New York City",
+            "expectedCountry": "US",
+            "category": "borough",
+            "notes": "Brooklyn borough of New York City"
+          },
+          "result": {
+            "city": "New York City",
+            "countryCode": "US",
+            "note": "locality: Brooklyn"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "canary_wharf",
+            "latitude": 51.5054,
+            "longitude": -0.0235,
+            "expectedCity": "London",
+            "expectedCountry": "GB",
+            "category": "borough",
+            "notes": "Tower Hamlets borough in London"
+          },
+          "result": {
+            "city": "London",
+            "countryCode": "GB",
+            "note": "locality: Tower Hamlets"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "charlottenburg",
+            "latitude": 52.517,
+            "longitude": 13.3041,
+            "expectedCity": "Berlin",
+            "expectedCountry": "DE",
+            "category": "borough",
+            "notes": "Charlottenburg-Wilmersdorf borough in Berlin"
+          },
+          "result": {
+            "city": "Berlin",
+            "countryCode": "DE",
+            "note": "locality: Charlottenburg"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "montmartre",
+            "latitude": 48.8867,
+            "longitude": 2.3431,
+            "expectedCity": "Paris",
+            "expectedCountry": "FR",
+            "category": "borough",
+            "notes": "18th arrondissement of Paris"
+          },
+          "result": {
+            "city": "Paris",
+            "countryCode": "FR",
+            "note": "locality: Clignancourt"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "venice_beach",
+            "latitude": 33.985,
+            "longitude": -118.4695,
+            "expectedCity": "Los Angeles",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "Los Angeles coastal neighborhood adjacent to Santa Monica"
+          },
+          "result": {
+            "city": "Los Angeles",
+            "countryCode": "US",
+            "note": "locality: Marina del Rey"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "la_jolla",
+            "latitude": 32.8328,
+            "longitude": -117.2713,
+            "expectedCity": "San Diego",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "San Diego coastal neighborhood"
+          },
+          "result": {
+            "city": "San Diego",
+            "countryCode": "US"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "staten_island",
+            "latitude": 40.5795,
+            "longitude": -74.1502,
+            "expectedCity": "New York City",
+            "expectedCountry": "US",
+            "category": "outer_neighborhood",
+            "notes": "Staten Island borough of New York City"
+          },
+          "result": {
+            "city": "New York City",
+            "countryCode": "US",
+            "note": "locality: Staten Island"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "spandau",
+            "latitude": 52.5363,
+            "longitude": 13.2003,
+            "expectedCity": "Berlin",
+            "expectedCountry": "DE",
+            "category": "outer_neighborhood",
+            "notes": "Western borough of Berlin adjacent to Falkensee"
+          },
+          "result": {
+            "city": "Berlin",
+            "countryCode": "DE",
+            "note": "locality: Spandau"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "windsor",
+            "latitude": 42.3174,
+            "longitude": -83.0419,
+            "expectedCity": "Windsor",
+            "expectedCountry": "CA",
+            "category": "border_river",
+            "notes": "Canadian riverfront opposite Detroit across the Detroit River"
+          },
+          "result": {
+            "city": "Windsor",
+            "countryCode": "CA"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "basel_north",
+            "latitude": 47.5846,
+            "longitude": 7.5892,
+            "expectedCity": "Basel",
+            "expectedCountry": "CH",
+            "category": "border_river",
+            "notes": "Kleinhueningen in Basel near the French and German tripoint"
+          },
+          "result": {
+            "city": "Basel",
+            "countryCode": "CH",
+            "note": "locality: Kleinhuningen"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "ciudad_juarez",
+            "latitude": 31.747,
+            "longitude": -106.486,
+            "expectedCity": "Ciudad Juárez",
+            "expectedCountry": "MX",
+            "category": "border_river",
+            "notes": "Mexican riverfront opposite El Paso across the Rio Grande"
+          },
+          "result": {
+            "city": "Ciudad Juarez",
+            "countryCode": "MX"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "strasbourg_rhin",
+            "latitude": 48.5734,
+            "longitude": 7.798,
+            "expectedCity": "Strasbourg",
+            "expectedCountry": "FR",
+            "category": "border_river",
+            "notes": "Port du Rhin opposite Kehl across the Rhine"
+          },
+          "result": {
+            "city": "Strasbourg",
+            "countryCode": "FR"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "woodlands_sg",
+            "latitude": 1.4526,
+            "longitude": 103.7784,
+            "expectedCity": "Singapore",
+            "expectedCountry": "SG",
+            "category": "border_river",
+            "notes": "Woodlands Waterfront opposite Johor Bahru across the Johor Strait"
+          },
+          "result": {
+            "city": "Singapore",
+            "countryCode": "SG",
+            "note": "locality: Woodlands"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "santa_monica",
+            "latitude": 34.0195,
+            "longitude": -118.4912,
+            "expectedCity": "Santa Monica",
+            "expectedCountry": "US",
+            "category": "adjacent_city",
+            "notes": "Independent municipality bordering Los Angeles"
+          },
+          "result": {
+            "city": "Los Angeles",
+            "countryCode": "US",
+            "note": "locality: Santa Monica"
+          },
+          "passed": false,
+          "reason": "Expected Santa Monica, got Los Angeles"
+        },
+        {
+          "coordinate": {
+            "place": "cambridge_ma",
+            "latitude": 42.3736,
+            "longitude": -71.1097,
+            "expectedCity": "Cambridge",
+            "expectedCountry": "US",
+            "category": "adjacent_city",
+            "notes": "Independent municipality across the Charles River from Boston"
+          },
+          "result": {
+            "city": "Boston",
+            "countryCode": "US",
+            "note": "locality: Cambridge"
+          },
+          "passed": false,
+          "reason": "Expected Cambridge, got Boston"
+        },
+        {
+          "coordinate": {
+            "place": "yokohama_station",
+            "latitude": 35.4658,
+            "longitude": 139.6223,
+            "expectedCity": "Yokohama",
+            "expectedCountry": "JP",
+            "category": "adjacent_city",
+            "notes": "Major independent city south of Tokyo"
+          },
+          "result": {
+            "city": "Yokohama",
+            "countryCode": "JP",
+            "note": "locality: Nishi Ku"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "potsdam",
+            "latitude": 52.3906,
+            "longitude": 13.0645,
+            "expectedCity": "Potsdam",
+            "expectedCountry": "DE",
+            "category": "adjacent_city",
+            "notes": "Independent state capital bordering Berlin"
+          },
+          "result": {
+            "city": "Potsdam",
+            "countryCode": "DE",
+            "note": "locality: Hauptbahnhof"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "mid_atlantic",
+            "latitude": 30,
+            "longitude": -40,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "Open Atlantic Ocean far from land"
+          },
+          "result": {
+            "city": null,
+            "countryCode": null,
+            "note": "locality: Atlantic Ocean"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "mid_pacific",
+            "latitude": 0,
+            "longitude": -140,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "Equatorial Pacific Ocean far from land"
+          },
+          "result": {
+            "city": null,
+            "countryCode": null,
+            "note": "locality: Polynesian Triangle"
+          },
+          "passed": true,
+          "reason": null
+        },
+        {
+          "coordinate": {
+            "place": "english_channel",
+            "latitude": 50.35,
+            "longitude": -0.5,
+            "expectedCity": null,
+            "expectedCountry": null,
+            "category": "open_water",
+            "notes": "International waters in the English Channel"
+          },
+          "result": {
+            "city": null,
+            "countryCode": null,
+            "note": "locality: English offshore region"
+          },
+          "passed": true,
+          "reason": null
+        }
+      ]
+    }
+  ],
+  "metroVsLegal": [
+    {
+      "testCase": {
+        "place": "paris_cdg",
+        "latitude": 49.0097,
+        "longitude": 2.5479,
+        "legalMunicipality": "Roissy-en-France",
+        "metroCity": "Paris",
+        "country": "FR",
+        "notes": "Paris Charles de Gaulle Airport outside Paris municipal limits"
+      },
+      "outputs": {
+        "cities500": {
+          "city": "Roissy-en-France",
+          "countryCode": "FR",
+          "distanceKm": 2.3,
+          "note": "PPL, pop 2,651"
+        },
+        "cities15000": {
+          "city": "Villepinte",
+          "countryCode": "FR",
+          "distanceKm": 5.4,
+          "note": "PPL, pop 37,114"
+        },
+        "15k-no-pplx": {
+          "city": "Villepinte",
+          "countryCode": "FR",
+          "distanceKm": 5.4,
+          "note": "PPL, pop 37,114"
+        },
+        "nominatim": {
+          "city": "Roissy-en-France",
+          "countryCode": "FR"
+        },
+        "photon": {
+          "city": "Roissy-en-France",
+          "countryCode": "FR",
+          "note": "osm_value: tower"
+        },
+        "bigdatacloud": {
+          "city": "Roissy-en-France",
+          "countryCode": "FR"
+        }
+      }
+    },
+    {
+      "testCase": {
+        "place": "newark_ewr",
+        "latitude": 40.6895,
+        "longitude": -74.1745,
+        "legalMunicipality": "Newark",
+        "metroCity": "New York City",
+        "country": "US",
+        "notes": "Newark Liberty International Airport serving New York metro from New Jersey"
+      },
+      "outputs": {
+        "cities500": {
+          "city": "Elizabeth",
+          "countryCode": "US",
+          "distanceKm": 4.2,
+          "note": "PPLA2, pop 129,007"
+        },
+        "cities15000": {
+          "city": "Elizabeth",
+          "countryCode": "US",
+          "distanceKm": 4.2,
+          "note": "PPLA2, pop 129,007"
+        },
+        "15k-no-pplx": {
+          "city": "Elizabeth",
+          "countryCode": "US",
+          "distanceKm": 4.2,
+          "note": "PPLA2, pop 129,007"
+        },
+        "nominatim": {
+          "city": "Newark",
+          "countryCode": "US"
+        },
+        "photon": {
+          "city": "Newark",
+          "countryCode": "US",
+          "note": "osm_value: pub"
+        },
+        "bigdatacloud": {
+          "city": "Newark",
+          "countryCode": "US"
+        }
+      }
+    },
+    {
+      "testCase": {
+        "place": "mit_cambridge",
+        "latitude": 42.3601,
+        "longitude": -71.0942,
+        "legalMunicipality": "Cambridge",
+        "metroCity": "Boston",
+        "country": "US",
+        "notes": "MIT campus in Cambridge across the Charles River from Boston"
+      },
+      "outputs": {
+        "cities500": {
+          "city": "Cambridgeport",
+          "countryCode": "US",
+          "distanceKm": 0.8,
+          "note": "PPLX, pop 13,438"
+        },
+        "cities15000": {
+          "city": "Back Bay",
+          "countryCode": "US",
+          "distanceKm": 1.3,
+          "note": "PPL, pop 17,577"
+        },
+        "15k-no-pplx": {
+          "city": "Back Bay",
+          "countryCode": "US",
+          "distanceKm": 1.3,
+          "note": "PPL, pop 17,577"
+        },
+        "nominatim": {
+          "city": "Cambridge",
+          "countryCode": "US"
+        },
+        "photon": {
+          "city": "Cambridge",
+          "countryCode": "US",
+          "note": "osm_value: grass"
+        },
+        "bigdatacloud": {
+          "city": "Boston",
+          "countryCode": "US",
+          "note": "locality: Cambridge"
+        }
+      }
+    }
+  ]
+}

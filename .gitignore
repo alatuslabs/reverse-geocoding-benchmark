@@ -1,0 +1,13 @@
+# OS & editors
+.DS_Store
+Thumbs.db
+*.swp
+
+# Dependencies & caches
+node_modules/
+.cache/
+
+# Environment files
+.env
+.env.*
+!.env.example

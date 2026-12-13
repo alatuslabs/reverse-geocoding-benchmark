@@ -1,0 +1,18 @@
+{
+  "name": "reverse-geocoding-benchmark",
+  "version": "1.0.0",
+  "description": "Reproducible coordinate suite and runner comparing nearest-neighbor GeoNames lookups against boundary-aware reverse geocoders.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "benchmark": "bun run src/cli.ts",
+    "test": "bun test",
+    "typecheck": "bun check"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  }
+}
