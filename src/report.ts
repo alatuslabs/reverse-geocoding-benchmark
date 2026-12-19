@@ -1,73 +1,46 @@
-import {
-  CATEGORIES,
-  type CoordinateCategory,
-  type MetroVsLegalCase,
-  type TestCoordinate
-} from './coordinates.ts'
-import type { LookupResult, ProviderSummary } from './scoring.ts'
+import type {
+  BenchmarkTask,
+  EvaluationReport,
+  ProviderTaskSummary
+} from './types.ts'
 
-export type MetroVsLegalReportRow = {
-  readonly testCase: MetroVsLegalCase
-  readonly outputs: Readonly<Record<string, LookupResult>>
-}
-
-export type BenchmarkSnapshot = {
-  readonly generatedAt: string
-  readonly coordinateCount: number
-  readonly providers: readonly ProviderSummary[]
-  readonly metroVsLegal?: readonly MetroVsLegalReportRow[]
-}
-
-const CATEGORY_LABELS: Readonly<Record<CoordinateCategory, string>> = {
-  airport: 'Airports',
-  borough: 'Boroughs',
-  outer_neighborhood: 'Outer edges',
-  border_river: 'Border rivers',
-  adjacent_city: 'Adjacent cities',
-  open_water: 'Open water'
-}
-
-function formatResultCell(result: LookupResult): string {
-  if (result.error !== undefined) return `ERROR (${result.error})`
-  if (result.city === null && result.countryCode === null) return '—'
-  if (result.city === null) return `null (${result.countryCode})`
-  return result.countryCode !== null
-    ? `${result.city} (${result.countryCode})`
-    : result.city
+const TASK_LABELS: Readonly<Record<BenchmarkTask, string>> = {
+  country: 'Country assignment',
+  admin_hierarchy: 'Administrative hierarchy',
+  municipality: 'Municipality',
+  locality: 'Locality',
+  postal_code: 'Postal code',
+  street: 'Street',
+  address: 'Address',
+  water_uninhabited: 'Water and uninhabited areas'
 }
 
 function pad(text: string, width: number): string {
   return text.length >= width ? text : text + ' '.repeat(width - text.length)
 }
 
-export function formatTerminalReport(snapshot: BenchmarkSnapshot): string {
-  const lines: string[] = []
-  lines.push(
-    `Reverse Geocoding Benchmark (${snapshot.coordinateCount} coordinates, ${snapshot.generatedAt})`
-  )
-  lines.push('')
+function formatAccuracy(summary: ProviderTaskSummary): string {
+  if (!summary.supported) return 'unsupported'
+  if (summary.accuracyPct === null) return 'n/a'
+  return `${summary.accuracyPct.toFixed(1)}%`
+}
 
-  const headers = [
-    'Provider',
-    'Score',
-    'Acc %',
-    ...CATEGORIES.map((category) => CATEGORY_LABELS[category])
-  ]
+function formatCi(summary: ProviderTaskSummary): string {
+  if (!summary.supported || summary.wilsonCi95 === null) return '-'
+  return `${summary.wilsonCi95.lowerPct.toFixed(1)}-${summary.wilsonCi95.upperPct.toFixed(1)}%`
+}
 
-  const rows = snapshot.providers.map((provider) => [
-    provider.label,
-    `${provider.passed}/${provider.total}`,
-    `${provider.accuracyPct.toFixed(1)}%`,
-    ...provider.byCategory.map((cat) => `${cat.passed}/${cat.total}`)
-  ])
-
+function renderTerminalTable(
+  headers: readonly string[],
+  rows: readonly (readonly string[])[]
+): string[] {
   const widths = headers.map((header, colIndex) =>
     Math.max(
       header.length,
       ...rows.map((row) => (row[colIndex] ?? '').length)
     )
   )
-
+  const lines: string[] = []
   lines.push(
     headers.map((header, index) => pad(header, widths[index] ?? 0)).join('  ')
   )
@@ -77,30 +50,106 @@ export function formatTerminalReport(snapshot: BenchmarkSnapshot): string {
       row.map((cell, index) => pad(cell, widths[index] ?? 0)).join('  ')
     )
   }
+  return lines
+}
 
-  for (const provider of snapshot.providers) {
-    const misses = provider.entries.filter((entry) => !entry.passed)
-    if (misses.length === 0) continue
+export function formatTerminalReport(report: EvaluationReport): string {
+  const lines: string[] = []
+  lines.push(
+    `Reverse Geocoding Benchmark | suite: ${report.suite.id}@${report.suite.version} (${report.suite.collection}, ${report.suite.geography})`
+  )
+  lines.push(
+    `Cases: ${report.cases.length} | Profile: ${report.scoringProfile} | Scoring spec: ${report.scoringSpecVersion}`
+  )
+  lines.push(
+    'Note: Results are reported per task with no universal aggregate leaderboard.'
+  )
+
+  for (const task of report.tasks) {
+    const taskSummaries = report.summaries.filter((s) => s.task === task)
+    if (taskSummaries.length === 0) continue
+
     lines.push('')
-    lines.push(`Misses for ${provider.label} (${misses.length}):`)
-    for (const miss of misses) {
-      const note =
-        miss.result.note !== undefined ? ` [${miss.result.note}]` : ''
-      lines.push(
-        `  - ${miss.coordinate.place}: ${miss.reason}${note}`
-      )
+    lines.push(`Task: ${TASK_LABELS[task]} (${task})`)
+
+    const headers =
+      task === 'water_uninhabited'
+        ? ['Provider', 'Correct/Eval', 'Acc %', 'False+', 'Unavail', 'Malform', 'Unsup']
+        : [
+            'Provider',
+            'Correct/Eval',
+            'Acc %',
+            '95% CI',
+            'Wrong',
+            'Abstain',
+            'Unavail',
+            'Malform',
+            'Unsup'
+          ]
+
+    const rows = taskSummaries.map((s) =>
+      task === 'water_uninhabited'
+        ? [
+            s.providerLabel,
+            s.supported ? `${s.correct}/${s.evaluated}` : '-',
+            formatAccuracy(s),
+            String(s.falsePositive),
+            String(s.unavailable),
+            String(s.malformed),
+            String(s.unsupported)
+          ]
+        : [
+            s.providerLabel,
+            s.supported ? `${s.correct}/${s.evaluated}` : '-',
+            formatAccuracy(s),
+            formatCi(s),
+            String(s.incorrect),
+            String(s.abstention),
+            String(s.unavailable),
+            String(s.malformed),
+            String(s.unsupported)
+          ]
+    )
+
+    lines.push(...renderTerminalTable(headers, rows))
+
+    for (const s of taskSummaries) {
+      if (s.byBoundaryDistance.length > 0) {
+        lines.push(`  Boundary-distance breakdown (${s.providerId}):`)
+        for (const bucket of s.byBoundaryDistance) {
+          lines.push(
+            `    ${bucket.bucketLabel}: ${bucket.correct}/${bucket.evaluated} (${bucket.accuracyPct === null ? 'n/a' : `${bucket.accuracyPct.toFixed(1)}%`}, abstain ${bucket.abstention})`
+          )
+        }
+      }
+      if (s.byPerturbationDistance.length > 0) {
+        lines.push(`  Perturbation-distance breakdown (${s.providerId}):`)
+        for (const bucket of s.byPerturbationDistance) {
+          lines.push(
+            `    ${bucket.bucketLabel}: ${bucket.correct}/${bucket.evaluated} (${bucket.accuracyPct === null ? 'n/a' : `${bucket.accuracyPct.toFixed(1)}%`}, wrong-building ${bucket.wrongBuilding}, abstain ${bucket.abstention})`
+          )
+        }
+      }
     }
   }
 
-  if (snapshot.metroVsLegal !== undefined && snapshot.metroVsLegal.length > 0) {
-    lines.push('')
-    lines.push('Supplementary metro-vs-legal cases (unscored):')
-    for (const row of snapshot.metroVsLegal) {
+  for (const task of report.tasks) {
+    const taskSummaries = report.summaries.filter((s) => s.task === task)
+    for (const s of taskSummaries) {
+      if (!s.supported) continue
+      const failures = s.entries.filter((e) => e.outcome !== 'correct')
+      if (failures.length === 0) continue
+      lines.push('')
       lines.push(
-        `  ${row.testCase.place} (legal: ${row.testCase.legalMunicipality}, metro: ${row.testCase.metroCity}):`
+        `Non-passing cases for ${s.providerLabel} [${task}] (${failures.length}):`
       )
-      for (const [providerId, output] of Object.entries(row.outputs)) {
-        lines.push(`    - ${providerId}: ${formatResultCell(output)}`)
+      for (const failure of failures.slice(0, 25)) {
+        lines.push(
+          `  - ${failure.caseId} (${failure.outcome}): ${failure.reason ?? 'no details'}`
+        )
+      }
+      if (failures.length > 25) {
+        lines.push(`  ... and ${failures.length - 25} more (export GeoJSON/CSV for full list)`)
       }
     }
   }
@@ -108,49 +157,50 @@ export function formatTerminalReport(snapshot: BenchmarkSnapshot): string {
   return lines.join('\n')
 }
 
-export function formatMarkdownReport(
-  snapshot: BenchmarkSnapshot,
-  coordinates: readonly TestCoordinate[]
-): string {
+export function formatMarkdownReport(report: EvaluationReport): string {
   const lines: string[] = []
   lines.push(
-    `| Provider | Score | Accuracy | ${CATEGORIES.map((c) => CATEGORY_LABELS[c]).join(' | ')} |`
+    `## Evaluation: \`${report.suite.id}\` v${report.suite.version} (${report.suite.collection}, ${report.suite.geography})`
   )
+  lines.push('')
   lines.push(
-    `| --- | ---: | ---: | ${CATEGORIES.map(() => '---:').join(' | ')} |`
+    `- **Cases:** ${report.cases.length}`
   )
-  for (const provider of snapshot.providers) {
-    const categoryCells = provider.byCategory
-      .map((cat) => `${cat.passed}/${cat.total}`)
-      .join(' | ')
-    lines.push(
-      `| ${provider.label} | ${provider.passed}/${provider.total} | ${provider.accuracyPct.toFixed(1)}% | ${categoryCells} |`
-    )
-  }
-
+  lines.push(`- **Scoring profile:** \`${report.scoringProfile}\` (spec ${report.scoringSpecVersion})`)
+  lines.push(`- **Cases SHA-256:** \`${report.suite.casesSha256.slice(0, 12)}\``)
   lines.push('')
-  lines.push('### Per-coordinate results')
-  lines.push('')
-  const providerHeaders = snapshot.providers.map((p) => p.id).join(' | ')
-  lines.push(`| Place | Expected | ${providerHeaders} |`)
   lines.push(
-    `| --- | --- | ${snapshot.providers.map(() => '---').join(' | ')} |`
+    'Results are published separately per task. Availability errors and unsupported tasks are never counted as geographic misses.'
   )
 
-  for (let i = 0; i < coordinates.length; i++) {
-    const coord = coordinates[i]
-    if (coord === undefined) continue
-    const expected =
-      coord.expectedCity !== null && coord.expectedCountry !== null
-        ? `${coord.expectedCity} (${coord.expectedCountry})`
-        : 'None'
-    const cells = snapshot.providers.map((provider) => {
-      const entry = provider.entries[i]
-      if (entry === undefined) return '—'
-      const marker = entry.passed ? '✓' : '✗'
-      return `${marker} ${formatResultCell(entry.result)}`
-    })
-    lines.push(`| \`${coord.place}\` | ${expected} | ${cells.join(' | ')} |`)
+  for (const task of report.tasks) {
+    const taskSummaries = report.summaries.filter((s) => s.task === task)
+    if (taskSummaries.length === 0) continue
+
+    lines.push('')
+    lines.push(`### ${TASK_LABELS[task]} (\`${task}\`)`)
+    lines.push('')
+    if (task === 'water_uninhabited') {
+      lines.push(
+        '| Provider | Correct / Evaluated | Accuracy | False positive | Unavailable | Malformed | Unsupported |'
+      )
+      lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: |')
+      for (const s of taskSummaries) {
+        lines.push(
+          `| ${s.providerLabel} | ${s.supported ? `${s.correct}/${s.evaluated}` : '—'} | ${formatAccuracy(s)} | ${s.falsePositive} | ${s.unavailable} | ${s.malformed} | ${s.unsupported} |`
+        )
+      }
+    } else {
+      lines.push(
+        '| Provider | Correct / Evaluated | Accuracy | 95% Wilson CI | Incorrect | Abstention | Unavailable | Malformed | Unsupported |'
+      )
+      lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |')
+      for (const s of taskSummaries) {
+        lines.push(
+          `| ${s.providerLabel} | ${s.supported ? `${s.correct}/${s.evaluated}` : '—'} | ${formatAccuracy(s)} | ${formatCi(s)} | ${s.incorrect} | ${s.abstention} | ${s.unavailable} | ${s.malformed} | ${s.unsupported} |`
+        )
+      }
+    }
   }
 
   return lines.join('\n')

@@ -1,0 +1,444 @@
+import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { normalizeRawByProviderId } from './normalize.ts'
+import { evaluateRunArchive } from './scoring.ts'
+import { applyScoringProfile, resolveSuite, sha256Hex } from './suites.ts'
+import {
+  BENCHMARK_TASKS,
+  type BenchmarkCase,
+  type BenchmarkTask,
+  type EvaluationReport,
+  type NormalizedResponse,
+  type ProviderCapabilities,
+  type ProviderExecutionRecord,
+  type ProviderKind,
+  type ProviderRunArchive,
+  RESPONSE_STATUSES,
+  type ResponseStatus,
+  type RunArchive,
+  SCHEMA_VERSION,
+  type ScoringProfile
+} from './types.ts'
+
+const TASK_SET = new Set<string>(BENCHMARK_TASKS)
+const STATUS_SET = new Set<string>(RESPONSE_STATUSES)
+
+function isBenchmarkTask(value: unknown): value is BenchmarkTask {
+  return typeof value === 'string' && TASK_SET.has(value)
+}
+
+function isResponseStatus(value: unknown): value is ResponseStatus {
+  return typeof value === 'string' && STATUS_SET.has(value)
+}
+
+function parseProviderKind(value: unknown): ProviderKind {
+  if (
+    value === 'offline' ||
+    value === 'hosted' ||
+    value === 'self_hosted' ||
+    value === 'imported'
+  ) {
+    return value
+  }
+  return 'hosted'
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function asString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null
+}
+
+function asNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+const LEGACY_PROVIDER_TASKS: Readonly<Record<string, readonly BenchmarkTask[]>> = {
+  cities500: ['country', 'municipality', 'locality', 'water_uninhabited'],
+  cities15000: ['country', 'municipality', 'locality', 'water_uninhabited'],
+  'cities500-pop15k': ['country', 'municipality', 'locality', 'water_uninhabited'],
+  '15k-no-pplx': ['country', 'municipality', 'locality', 'water_uninhabited'],
+  onde: ['country', 'municipality', 'locality', 'water_uninhabited'],
+  bigdatacloud: ['country', 'admin_hierarchy', 'municipality', 'locality', 'postal_code', 'water_uninhabited'],
+  nominatim: ['country', 'admin_hierarchy', 'municipality', 'locality', 'postal_code', 'street', 'address', 'water_uninhabited'],
+  photon: ['country', 'admin_hierarchy', 'municipality', 'locality', 'postal_code', 'street', 'address', 'water_uninhabited']
+}
+
+function convertLegacyV1Snapshot(raw: Record<string, unknown>): {
+  readonly archive: RunArchive
+  readonly embeddedCases: BenchmarkCase[]
+} {
+  const generatedAt =
+    asString(raw.generatedAt) ?? new Date(0).toISOString()
+  const providersRaw = Array.isArray(raw.providers) ? raw.providers : []
+  const caseMap = new Map<string, BenchmarkCase>()
+  const providerRuns: ProviderRunArchive[] = []
+
+  for (const provRaw of providersRaw) {
+    if (!isRecord(provRaw)) continue
+    const id = asString(provRaw.id) ?? 'unknown'
+    const label = asString(provRaw.label) ?? id
+    const kind = provRaw.kind === 'offline' ? 'offline' : 'hosted'
+    const entriesRaw = Array.isArray(provRaw.entries) ? provRaw.entries : []
+
+    const capabilities: ProviderCapabilities = {
+      id,
+      label,
+      kind,
+      deploymentScale: kind === 'offline' ? 'local' : 'small_sample_only',
+      configVersion: '1.0.0-legacy',
+      supportedTasks: LEGACY_PROVIDER_TASKS[id] ?? [
+        'country',
+        'municipality',
+        'locality',
+        'water_uninhabited'
+      ],
+      algorithmNote: 'Replayed from legacy v1 snapshot (extracted fields only).'
+    }
+
+    const records: ProviderExecutionRecord[] = []
+    for (const entryRaw of entriesRaw) {
+      if (!isRecord(entryRaw)) continue
+      const coordRaw = isRecord(entryRaw.coordinate) ? entryRaw.coordinate : null
+      const resultRaw = isRecord(entryRaw.result) ? entryRaw.result : null
+      if (coordRaw === null || resultRaw === null) continue
+
+      const caseId = asString(coordRaw.place)
+      const latitude = asNumber(coordRaw.latitude)
+      const longitude = asNumber(coordRaw.longitude)
+      if (caseId === null || latitude === undefined || longitude === undefined) {
+        continue
+      }
+
+      if (!caseMap.has(caseId)) {
+        const category = asString(coordRaw.category) ?? 'general'
+        const expectedCity = asString(coordRaw.expectedCity)
+        const expectedCountry = asString(coordRaw.expectedCountry)?.toUpperCase() ?? null
+        const isWater = category === 'open_water'
+        caseMap.set(caseId, {
+          id: caseId,
+          latitude,
+          longitude,
+          category,
+          collection: 'adversarial',
+          expected: isWater
+            ? {
+                countryCode: null,
+                municipality: null,
+                locality: null,
+                isWaterOrUninhabited: true
+              }
+            : {
+                countryCode: expectedCountry,
+                municipality: expectedCity,
+                locality: expectedCity,
+                isWaterOrUninhabited: false
+              },
+          notes: asString(coordRaw.notes) ?? ''
+        })
+      }
+
+      const city = asString(resultRaw.city)
+      const countryCode = asString(resultRaw.countryCode)?.toUpperCase() ?? null
+      const note = asString(resultRaw.note)
+      const error = asString(resultRaw.error)
+      const distanceKm = asNumber(resultRaw.distanceKm)
+
+      let response: NormalizedResponse
+      if (error !== null) {
+        response = {
+          status: 'unavailable',
+          countryCode: null,
+          municipality: null,
+          locality: null,
+          error,
+          ...(note !== null ? { note } : {})
+        }
+      } else if (city === null && countryCode === null) {
+        response = {
+          status: 'empty',
+          countryCode: null,
+          municipality: null,
+          locality: null,
+          ...(note !== null ? { note } : {})
+        }
+      } else {
+        response = {
+          status: 'ok',
+          countryCode,
+          municipality: city,
+          locality: city,
+          ...(distanceKm !== undefined
+            ? { distanceKm, displacementM: Math.round(distanceKm * 1000) }
+            : {}),
+          ...(note !== null ? { note } : {})
+        }
+      }
+
+      records.push({ caseId, response })
+    }
+
+    providerRuns.push({ provider: capabilities, records })
+  }
+
+  const embeddedCases = [...caseMap.values()]
+  const archive: RunArchive = {
+    schemaVersion: '1.0.0-legacy',
+    generatedAt,
+    suite: {
+      id: 'historical-2026-12',
+      version: '1.0.0',
+      collection: 'adversarial',
+      geography: 'global-selected',
+      casesSha256: sha256Hex(JSON.stringify(embeddedCases)),
+      caseCount: embeddedCases.length,
+      tasks: ['country', 'municipality', 'locality', 'water_uninhabited']
+    },
+    providerRuns
+  }
+
+  return { archive, embeddedCases }
+}
+
+function isV2RunArchive(raw: Record<string, unknown>): boolean {
+  return (
+    typeof raw.schemaVersion === 'string' &&
+    raw.schemaVersion.startsWith('2.') &&
+    Array.isArray(raw.providerRuns) &&
+    isRecord(raw.suite)
+  )
+}
+
+function parseV2ProviderRuns(rawRuns: readonly unknown[]): ProviderRunArchive[] {
+  const runs: ProviderRunArchive[] = []
+  for (const item of rawRuns) {
+    if (!isRecord(item) || !isRecord(item.provider) || !Array.isArray(item.records)) {
+      continue
+    }
+    const prov = item.provider
+    const supportedTasks = Array.isArray(prov.supportedTasks)
+      ? prov.supportedTasks.filter(isBenchmarkTask)
+      : (['country', 'municipality', 'locality', 'water_uninhabited'] as const)
+    const capabilities: ProviderCapabilities = {
+      id: asString(prov.id) ?? 'unknown',
+      label: asString(prov.label) ?? asString(prov.id) ?? 'unknown',
+      kind: parseProviderKind(prov.kind),
+      deploymentScale:
+        prov.deploymentScale === 'local' ||
+        prov.deploymentScale === 'batch_capable'
+          ? prov.deploymentScale
+          : 'small_sample_only',
+      configVersion: asString(prov.configVersion) ?? '2.0.0',
+      supportedTasks,
+      algorithmNote: asString(prov.algorithmNote) ?? ''
+    }
+
+    const records: ProviderExecutionRecord[] = []
+    for (const recRaw of item.records) {
+      if (!isRecord(recRaw) || !isRecord(recRaw.response)) continue
+      const caseId = asString(recRaw.caseId)
+      if (caseId === null) continue
+      const r = recRaw.response
+      const status: ResponseStatus = isResponseStatus(r.status)
+        ? r.status
+        : 'malformed'
+      const adminRaw = isRecord(r.adminHierarchy) ? r.adminHierarchy : undefined
+      const coordRaw = isRecord(r.returnedCoordinate)
+        ? r.returnedCoordinate
+        : undefined
+      const retLat = coordRaw !== undefined ? asNumber(coordRaw.latitude) : undefined
+      const retLon = coordRaw !== undefined ? asNumber(coordRaw.longitude) : undefined
+
+      const response: NormalizedResponse = {
+        status,
+        countryCode: asString(r.countryCode)?.toUpperCase() ?? null,
+        municipality: asString(r.municipality),
+        locality: asString(r.locality),
+        ...(adminRaw !== undefined
+          ? {
+              adminHierarchy: {
+                ...(asString(adminRaw.admin1) !== null
+                  ? { admin1: asString(adminRaw.admin1) }
+                  : {}),
+                ...(asString(adminRaw.admin2) !== null
+                  ? { admin2: asString(adminRaw.admin2) }
+                  : {}),
+                ...(asString(adminRaw.admin3) !== null
+                  ? { admin3: asString(adminRaw.admin3) }
+                  : {}),
+                ...(asString(adminRaw.sublocality) !== null
+                  ? { sublocality: asString(adminRaw.sublocality) }
+                  : {})
+              }
+            }
+          : {}),
+        ...(asString(r.postalCode) !== null
+          ? { postalCode: asString(r.postalCode) }
+          : {}),
+        ...(asString(r.street) !== null ? { street: asString(r.street) } : {}),
+        ...(asString(r.houseNumber) !== null
+          ? { houseNumber: asString(r.houseNumber) }
+          : {}),
+        ...(asString(r.formattedAddress) !== null
+          ? { formattedAddress: asString(r.formattedAddress) }
+          : {}),
+        ...(retLat !== undefined && retLon !== undefined
+          ? { returnedCoordinate: { latitude: retLat, longitude: retLon } }
+          : {}),
+        ...(asNumber(r.displacementM) !== undefined
+          ? { displacementM: asNumber(r.displacementM) }
+          : {}),
+        ...(asNumber(r.distanceKm) !== undefined
+          ? { distanceKm: asNumber(r.distanceKm) }
+          : {}),
+        ...(asString(r.featureType) !== null
+          ? { featureType: asString(r.featureType) ?? undefined }
+          : {}),
+        ...(asString(r.providerFeatureId) !== null
+          ? { providerFeatureId: asString(r.providerFeatureId) ?? undefined }
+          : {}),
+        ...(asString(r.note) !== null ? { note: asString(r.note) ?? undefined } : {}),
+        ...(asString(r.error) !== null ? { error: asString(r.error) ?? undefined } : {}),
+        ...(asNumber(r.latencyMs) !== undefined
+          ? { latencyMs: asNumber(r.latencyMs) }
+          : {}),
+        ...(r.raw !== undefined ? { raw: r.raw } : {})
+      }
+      records.push({ caseId, response })
+    }
+
+    runs.push({ provider: capabilities, records })
+  }
+  return runs
+}
+
+export async function loadRunArchive(
+  archivePath: string
+): Promise<{
+  readonly archive: RunArchive
+  readonly embeddedCases?: readonly BenchmarkCase[]
+}> {
+  const absPath = resolve(archivePath)
+  const raw: unknown = JSON.parse(await readFile(absPath, 'utf8'))
+  if (!isRecord(raw)) {
+    throw new Error(`Invalid archive JSON: ${absPath}`)
+  }
+
+  if (isV2RunArchive(raw)) {
+    const suiteRaw = raw.suite
+    if (!isRecord(suiteRaw)) {
+      throw new Error(`Missing suite metadata in ${absPath}`)
+    }
+    const providerRunsRaw = raw.providerRuns
+    if (!Array.isArray(providerRunsRaw)) {
+      throw new Error(`Missing providerRuns array in ${absPath}`)
+    }
+    const archive: RunArchive = {
+      schemaVersion: String(raw.schemaVersion),
+      generatedAt: asString(raw.generatedAt) ?? new Date(0).toISOString(),
+      suite: {
+        id: asString(suiteRaw.id) ?? 'unknown',
+        version: asString(suiteRaw.version) ?? '1.0.0',
+        collection:
+          suiteRaw.collection === 'representative' ||
+          suiteRaw.collection === 'regression'
+            ? suiteRaw.collection
+            : 'adversarial',
+        geography: asString(suiteRaw.geography) ?? 'unknown',
+        casesSha256: asString(suiteRaw.casesSha256) ?? '',
+        caseCount: asNumber(suiteRaw.caseCount) ?? 0,
+        tasks: Array.isArray(suiteRaw.tasks)
+          ? suiteRaw.tasks.filter(isBenchmarkTask)
+          : ['country', 'municipality', 'locality', 'water_uninhabited']
+      },
+      providerRuns: parseV2ProviderRuns(providerRunsRaw)
+    }
+    return { archive }
+  }
+
+  if (Array.isArray(raw.providers)) {
+    return convertLegacyV1Snapshot(raw)
+  }
+
+  throw new Error(
+    `Unrecognized archive format in ${absPath} (expected v2 RunArchive or v1 snapshot)`
+  )
+}
+
+export async function replayArchive(options: {
+  readonly archivePath: string
+  readonly repoRoot: string
+  readonly suiteRef?: string
+  readonly scoringProfile?: ScoringProfile
+  readonly tasks?: readonly BenchmarkTask[]
+  readonly renormalizeRaw?: boolean
+}): Promise<EvaluationReport> {
+  const { archive, embeddedCases } = await loadRunArchive(options.archivePath)
+
+  const suiteRef = options.suiteRef ?? archive.suite.id
+  let cases: readonly BenchmarkCase[]
+  let effectiveProfile: ScoringProfile =
+    options.scoringProfile ?? 'strict-municipality'
+  let suiteTasks: readonly BenchmarkTask[] = archive.suite.tasks
+
+  try {
+    const loadedSuite = await resolveSuite(suiteRef, options.repoRoot)
+    effectiveProfile =
+      options.scoringProfile ?? loadedSuite.manifest.defaultScoringProfile
+    cases = applyScoringProfile(
+      loadedSuite.cases,
+      loadedSuite.manifest,
+      effectiveProfile
+    )
+    suiteTasks = loadedSuite.manifest.tasks
+  } catch {
+    if (embeddedCases === undefined) {
+      throw new Error(
+        `Could not resolve suite "${suiteRef}" and archive contains no embedded cases`
+      )
+    }
+    cases = embeddedCases
+  }
+
+  const caseById = new Map(cases.map((item) => [item.id, item]))
+  let providerRuns = archive.providerRuns
+
+  if (options.renormalizeRaw === true) {
+    providerRuns = archive.providerRuns.map((run) => ({
+      ...run,
+      records: run.records.map((record) => {
+        if (record.response.raw === undefined) return record
+        const item = caseById.get(record.caseId)
+        const query =
+          item !== undefined
+            ? { latitude: item.latitude, longitude: item.longitude }
+            : undefined
+        const renormalized = normalizeRawByProviderId(
+          run.provider.id,
+          record.response.raw,
+          query
+        )
+        if (renormalized === null) return record
+        return {
+          caseId: record.caseId,
+          response: {
+            ...renormalized,
+            ...(record.response.latencyMs !== undefined
+              ? { latencyMs: record.response.latencyMs }
+              : {})
+          }
+        }
+      })
+    }))
+  }
+
+  const activeTasks = options.tasks ?? suiteTasks
+  return evaluateRunArchive(
+    { ...archive, schemaVersion: SCHEMA_VERSION, providerRuns },
+    cases,
+    activeTasks,
+    effectiveProfile
+  )
+}

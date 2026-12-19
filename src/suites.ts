@@ -1,0 +1,503 @@
+import { createHash } from 'node:crypto'
+import { readdir, readFile } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
+import { loadCoordinates, parseCsv } from './coordinates.ts'
+import {
+  BENCHMARK_TASKS,
+  type BenchmarkCase,
+  type BenchmarkTask,
+  CENTROID_TYPES,
+  type CentroidType,
+  type LoadedSuite,
+  SCORING_PROFILES,
+  type ScoringProfile,
+  SUITE_COLLECTIONS,
+  type SuiteCollection,
+  type SuiteLegalOverride,
+  type SuiteManifest
+} from './types.ts'
+
+const TASK_SET = new Set<string>(BENCHMARK_TASKS)
+const COLLECTION_SET = new Set<string>(SUITE_COLLECTIONS)
+const CENTROID_SET = new Set<string>(CENTROID_TYPES)
+const PROFILE_SET = new Set<string>(SCORING_PROFILES)
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isBenchmarkTask(value: string): value is BenchmarkTask {
+  return TASK_SET.has(value)
+}
+
+function isSuiteCollection(value: string): value is SuiteCollection {
+  return COLLECTION_SET.has(value)
+}
+
+function isCentroidType(value: string): value is CentroidType {
+  return CENTROID_SET.has(value)
+}
+
+export function isScoringProfile(value: string): value is ScoringProfile {
+  return PROFILE_SET.has(value)
+}
+
+export function sha256Hex(content: string | Uint8Array): string {
+  return createHash('sha256').update(content).digest('hex')
+}
+
+function optionalColumn(
+  row: readonly string[],
+  headers: readonly string[],
+  name: string
+): string | null {
+  const index = headers.indexOf(name)
+  if (index === -1) return null
+  const value = row[index]?.trim() ?? ''
+  return value === '' ? null : value
+}
+
+function optionalNumber(
+  row: readonly string[],
+  headers: readonly string[],
+  name: string,
+  caseId: string
+): number | undefined {
+  const raw = optionalColumn(row, headers, name)
+  if (raw === null) return undefined
+  const value = Number(raw)
+  if (!Number.isFinite(value)) {
+    throw new Error(`Invalid number for ${caseId}.${name}: "${raw}"`)
+  }
+  return value
+}
+
+function requireColumn(
+  row: readonly string[],
+  headers: readonly string[],
+  name: string,
+  rowIndex: number
+): string {
+  const index = headers.indexOf(name)
+  if (index === -1) {
+    throw new Error(`Missing required CSV column "${name}"`)
+  }
+  const value = row[index]
+  if (value === undefined) {
+    throw new Error(`Row ${rowIndex + 2} is missing column "${name}"`)
+  }
+  return value.trim()
+}
+
+function parseV2CasesCsv(
+  text: string,
+  defaultCollection: SuiteCollection
+): BenchmarkCase[] {
+  const [headers, ...dataRows] = parseCsv(text)
+  if (headers === undefined) {
+    throw new Error('Suite CSV is empty')
+  }
+
+  const seen = new Set<string>()
+  return dataRows.map((row, index) => {
+    const id = requireColumn(row, headers, 'id', index)
+    if (id === '') {
+      throw new Error(`Row ${index + 2} has an empty id`)
+    }
+    if (seen.has(id)) {
+      throw new Error(`Duplicate case id "${id}"`)
+    }
+    seen.add(id)
+
+    const latitude = Number(requireColumn(row, headers, 'latitude', index))
+    const longitude = Number(requireColumn(row, headers, 'longitude', index))
+    if (
+      !Number.isFinite(latitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      !Number.isFinite(longitude) ||
+      longitude < -180 ||
+      longitude > 180
+    ) {
+      throw new Error(`Invalid coordinates for case "${id}"`)
+    }
+
+    const collectionRaw = optionalColumn(row, headers, 'collection')
+    const collection: SuiteCollection =
+      collectionRaw !== null && isSuiteCollection(collectionRaw)
+        ? collectionRaw
+        : defaultCollection
+
+    const countryCode = optionalColumn(
+      row,
+      headers,
+      'expected_country'
+    )?.toUpperCase()
+    const municipality = optionalColumn(row, headers, 'expected_municipality')
+    const locality = optionalColumn(row, headers, 'expected_locality')
+    const admin1 = optionalColumn(row, headers, 'expected_admin1')
+    const admin2 = optionalColumn(row, headers, 'expected_admin2')
+    const postalCode = optionalColumn(row, headers, 'expected_postal_code')
+    const street = optionalColumn(row, headers, 'expected_street')
+    const houseNumber = optionalColumn(row, headers, 'expected_house_number')
+    const waterRaw = optionalColumn(row, headers, 'is_water_or_uninhabited')
+    const isWaterOrUninhabited =
+      waterRaw === 'true' || waterRaw === '1'
+        ? true
+        : waterRaw === 'false' || waterRaw === '0'
+          ? false
+          : undefined
+
+    const refSource = optionalColumn(row, headers, 'reference_source')
+    const refId = optionalColumn(row, headers, 'reference_id')
+    const refGeomType = optionalColumn(row, headers, 'reference_geometry_type')
+    const refUncertainty = optionalNumber(
+      row,
+      headers,
+      'positional_uncertainty_m',
+      id
+    )
+
+    const centroidRaw = optionalColumn(row, headers, 'centroid_type')
+    let centroidType: CentroidType | undefined
+    if (centroidRaw !== null) {
+      if (!isCentroidType(centroidRaw)) {
+        throw new Error(`Invalid centroid_type "${centroidRaw}" for case "${id}"`)
+      }
+      centroidType = centroidRaw
+    }
+
+    const adminHierarchy =
+      admin1 !== null || admin2 !== null
+        ? {
+            ...(admin1 !== null ? { admin1 } : {}),
+            ...(admin2 !== null ? { admin2 } : {})
+          }
+        : undefined
+
+    const boundaryDistanceM = optionalNumber(
+      row,
+      headers,
+      'boundary_distance_m',
+      id
+    )
+    const boundaryPairId = optionalColumn(row, headers, 'boundary_pair_id')
+    const perturbationDistanceM = optionalNumber(
+      row,
+      headers,
+      'perturbation_distance_m',
+      id
+    )
+    const sourcePointId = optionalColumn(row, headers, 'source_point_id')
+
+    return {
+      id,
+      latitude,
+      longitude,
+      category: optionalColumn(row, headers, 'category') ?? 'general',
+      collection,
+      expected: {
+        ...(countryCode !== undefined ? { countryCode } : {}),
+        ...(municipality !== null ? { municipality } : {}),
+        ...(locality !== null ? { locality } : {}),
+        ...(adminHierarchy !== undefined ? { adminHierarchy } : {}),
+        ...(postalCode !== null ? { postalCode } : {}),
+        ...(street !== null ? { street } : {}),
+        ...(houseNumber !== null ? { houseNumber } : {}),
+        ...(isWaterOrUninhabited !== undefined ? { isWaterOrUninhabited } : {})
+      },
+      ...(refSource !== null
+        ? {
+            reference: {
+              source: refSource,
+              ...(refId !== null ? { sourceId: refId } : {}),
+              ...(refGeomType !== null ? { geometryType: refGeomType } : {}),
+              ...(refUncertainty !== undefined
+                ? { positionalUncertaintyM: refUncertainty }
+                : {})
+            }
+          }
+        : {}),
+      ...(boundaryDistanceM !== undefined ? { boundaryDistanceM } : {}),
+      ...(boundaryPairId !== null ? { boundaryPairId } : {}),
+      ...(perturbationDistanceM !== undefined ? { perturbationDistanceM } : {}),
+      ...(sourcePointId !== null ? { sourcePointId } : {}),
+      ...(centroidType !== undefined ? { centroidType } : {}),
+      notes: optionalColumn(row, headers, 'notes') ?? ''
+    }
+  })
+}
+
+export function applyScoringProfile(
+  cases: readonly BenchmarkCase[],
+  manifest: SuiteManifest,
+  profile: ScoringProfile
+): BenchmarkCase[] {
+  if (
+    profile !== 'strict-municipality' ||
+    manifest.legalOverrides === undefined
+  ) {
+    return [...cases]
+  }
+  const overrides = manifest.legalOverrides
+  return cases.map((item) => {
+    const override = overrides[item.id]
+    if (override === undefined) return item
+    return {
+      ...item,
+      expected: {
+        ...item.expected,
+        ...(override.municipality !== undefined
+          ? { municipality: override.municipality }
+          : {}),
+        ...(override.locality !== undefined
+          ? { locality: override.locality }
+          : {}),
+        ...(override.countryCode !== undefined
+          ? { countryCode: override.countryCode }
+          : {})
+      },
+      ...(override.referenceSource !== undefined
+        ? {
+            reference: {
+              ...item.reference,
+              source: override.referenceSource
+            }
+          }
+        : {}),
+      notes:
+        override.note !== undefined
+          ? `${item.notes} [strict-municipality: ${override.note}]`.trim()
+          : item.notes
+    }
+  })
+}
+
+function validateManifest(raw: unknown, manifestPath: string): SuiteManifest {
+  if (!isRecord(raw)) {
+    throw new Error(`Invalid suite manifest JSON: ${manifestPath}`)
+  }
+  const requireStr = (key: string): string => {
+    const val = raw[key]
+    if (typeof val !== 'string' || val.trim() === '') {
+      throw new Error(`Suite manifest ${manifestPath} missing string "${key}"`)
+    }
+    return val.trim()
+  }
+
+  const collectionRaw = requireStr('collection')
+  if (!isSuiteCollection(collectionRaw)) {
+    throw new Error(`Invalid collection "${collectionRaw}" in ${manifestPath}`)
+  }
+
+  const profileRaw = requireStr('defaultScoringProfile')
+  if (!isScoringProfile(profileRaw)) {
+    throw new Error(
+      `Invalid defaultScoringProfile "${profileRaw}" in ${manifestPath}`
+    )
+  }
+
+  const casesFormat = requireStr('casesFormat')
+  if (casesFormat !== 'v2-csv' && casesFormat !== 'historical-csv') {
+    throw new Error(`Invalid casesFormat "${casesFormat}" in ${manifestPath}`)
+  }
+
+  if (!Array.isArray(raw.tasks) || raw.tasks.length === 0) {
+    throw new Error(`Suite manifest ${manifestPath} must list at least one task`)
+  }
+  const tasks: BenchmarkTask[] = []
+  for (const item of raw.tasks) {
+    if (typeof item !== 'string' || !isBenchmarkTask(item)) {
+      throw new Error(`Unknown task "${String(item)}" in ${manifestPath}`)
+    }
+    tasks.push(item)
+  }
+
+  const referenceSources = Array.isArray(raw.referenceSources)
+    ? raw.referenceSources.filter((s): s is string => typeof s === 'string')
+    : []
+  const caveats = Array.isArray(raw.caveats)
+    ? raw.caveats.filter((s): s is string => typeof s === 'string')
+    : undefined
+
+  let legalOverrides: Record<string, SuiteLegalOverride> | undefined
+  if (isRecord(raw.legalOverrides)) {
+    legalOverrides = {}
+    for (const [caseId, entry] of Object.entries(raw.legalOverrides)) {
+      if (!isRecord(entry)) continue
+      legalOverrides[caseId] = {
+        ...(typeof entry.municipality === 'string' || entry.municipality === null
+          ? { municipality: entry.municipality }
+          : {}),
+        ...(typeof entry.locality === 'string' || entry.locality === null
+          ? { locality: entry.locality }
+          : {}),
+        ...(typeof entry.countryCode === 'string' || entry.countryCode === null
+          ? { countryCode: entry.countryCode }
+          : {}),
+        ...(typeof entry.referenceSource === 'string'
+          ? { referenceSource: entry.referenceSource }
+          : {}),
+        ...(typeof entry.note === 'string' ? { note: entry.note } : {})
+      }
+    }
+  }
+
+  return {
+    id: requireStr('id'),
+    version: requireStr('version'),
+    title: requireStr('title'),
+    description: requireStr('description'),
+    collection: collectionRaw,
+    geography: requireStr('geography'),
+    tasks,
+    defaultScoringProfile: profileRaw,
+    casesFile: requireStr('casesFile'),
+    casesFormat,
+    ...(typeof raw.supplementaryFile === 'string'
+      ? { supplementaryFile: raw.supplementaryFile }
+      : {}),
+    referenceSources,
+    ...(legalOverrides !== undefined ? { legalOverrides } : {}),
+    ...(caveats !== undefined ? { caveats } : {})
+  }
+}
+
+export async function loadSuiteFromManifest(
+  manifestPath: string
+): Promise<LoadedSuite> {
+  const absManifest = resolve(manifestPath)
+  const raw: unknown = JSON.parse(await readFile(absManifest, 'utf8'))
+  const manifest = validateManifest(raw, absManifest)
+  const casesPath = resolve(dirname(absManifest), manifest.casesFile)
+  const casesBytes = await readFile(casesPath, 'utf8')
+  const casesSha256 = sha256Hex(casesBytes)
+
+  let cases: BenchmarkCase[]
+  if (manifest.casesFormat === 'historical-csv') {
+    const legacy = await loadCoordinates(casesPath)
+    cases = legacy.map((coord) => {
+      const isWater = coord.category === 'open_water'
+      return {
+        id: coord.place,
+        latitude: coord.latitude,
+        longitude: coord.longitude,
+        category: coord.category,
+        collection: manifest.collection,
+        expected: isWater
+          ? {
+              countryCode: null,
+              municipality: null,
+              locality: null,
+              isWaterOrUninhabited: true
+            }
+          : {
+              countryCode: coord.expectedCountry,
+              municipality: coord.expectedCity,
+              locality: coord.expectedCity,
+              isWaterOrUninhabited: false
+            },
+        notes: coord.notes
+      }
+    })
+  } else {
+    cases = parseV2CasesCsv(casesBytes, manifest.collection)
+  }
+
+  return {
+    manifest,
+    manifestPath: absManifest,
+    casesPath,
+    casesSha256,
+    cases
+  }
+}
+
+export async function loadLegacyCsvAsSuite(csvPath: string): Promise<LoadedSuite> {
+  const absPath = resolve(csvPath)
+  const casesBytes = await readFile(absPath, 'utf8')
+  const legacy = await loadCoordinates(absPath)
+  const manifest: SuiteManifest = {
+    id: 'custom-csv',
+    version: '1.0.0',
+    title: 'Custom coordinate CSV',
+    description: `Loaded directly from ${csvPath}`,
+    collection: 'adversarial',
+    geography: 'custom',
+    tasks: ['country', 'municipality', 'locality', 'water_uninhabited'],
+    defaultScoringProfile: 'historical-2026-12',
+    casesFile: absPath,
+    casesFormat: 'historical-csv',
+    referenceSources: []
+  }
+
+  const cases: BenchmarkCase[] = legacy.map((coord) => {
+    const isWater = coord.category === 'open_water'
+    return {
+      id: coord.place,
+      latitude: coord.latitude,
+      longitude: coord.longitude,
+      category: coord.category,
+      collection: 'adversarial',
+      expected: isWater
+        ? {
+            countryCode: null,
+            municipality: null,
+            locality: null,
+            isWaterOrUninhabited: true
+          }
+        : {
+            countryCode: coord.expectedCountry,
+            municipality: coord.expectedCity,
+            locality: coord.expectedCity,
+            isWaterOrUninhabited: false
+          },
+      notes: coord.notes
+    }
+  })
+
+  return {
+    manifest,
+    manifestPath: absPath,
+    casesPath: absPath,
+    casesSha256: sha256Hex(casesBytes),
+    cases
+  }
+}
+
+export async function listBuiltInSuites(
+  repoRoot: string
+): Promise<SuiteManifest[]> {
+  const suitesDir = join(repoRoot, 'suites')
+  let entries: string[]
+  try {
+    entries = await readdir(suitesDir)
+  } catch {
+    return []
+  }
+  const manifests: SuiteManifest[] = []
+  for (const name of entries.sort()) {
+    const manifestPath = join(suitesDir, name, 'suite.json')
+    try {
+      const loaded = await loadSuiteFromManifest(manifestPath)
+      manifests.push(loaded.manifest)
+    } catch {
+      // Skip non-suite directories
+    }
+  }
+  return manifests
+}
+
+export async function resolveSuite(
+  suiteRef: string,
+  repoRoot: string
+): Promise<LoadedSuite> {
+  if (suiteRef.endsWith('.json')) {
+    return loadSuiteFromManifest(suiteRef)
+  }
+  if (suiteRef.endsWith('.csv')) {
+    return loadLegacyCsvAsSuite(suiteRef)
+  }
+  const manifestPath = join(repoRoot, 'suites', suiteRef, 'suite.json')
+  return loadSuiteFromManifest(manifestPath)
+}

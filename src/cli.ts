@@ -2,32 +2,54 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
-  loadCoordinates,
-  loadMetroVsLegalCases,
-  type TestCoordinate
-} from './coordinates.ts'
+  DEFAULT_PERTURBATION_DISTANCES_M,
+  DEFAULT_TRANSECT_DISTANCES_M,
+  generateAddressPerturbationCases,
+  generateBoundaryTransectCases,
+  writeGeneratedSuite
+} from './generators.ts'
+import {
+  loadAddressPointFeatures,
+  loadPolygonFeatures
+} from './geometry.ts'
+import {
+  writeCsvExport,
+  writeGeoJsonExport,
+  writeGeoPackageExport
+} from './gis.ts'
 import {
   createProviderRegistry,
   ENV_GATED_PROVIDER_VARS,
+  PUBLIC_DEMO_MAX_CASES,
   type ProviderDefinition
 } from './providers.ts'
+import { replayArchive } from './replay.ts'
+import { formatMarkdownReport, formatTerminalReport } from './report.ts'
+import { evaluateRunArchive } from './scoring.ts'
 import {
-  type BenchmarkSnapshot,
-  formatMarkdownReport,
-  formatTerminalReport,
-  type MetroVsLegalReportRow
-} from './report.ts'
+  applyScoringProfile,
+  isScoringProfile,
+  listBuiltInSuites,
+  resolveSuite
+} from './suites.ts'
 import {
-  type LookupResult,
-  type ScoredEntry,
-  scoreResult,
-  summarizeProvider
-} from './scoring.ts'
+  BENCHMARK_TASKS,
+  type BenchmarkCase,
+  type BenchmarkTask,
+  type EvaluationReport,
+  type NormalizedResponse,
+  type ProviderExecutionRecord,
+  type ProviderRunArchive,
+  type RunArchive,
+  SCHEMA_VERSION,
+  type ScoringProfile,
+  type SuiteManifest
+} from './types.ts'
 
 const REPO_ROOT = resolve(dirname(new URL(import.meta.url).pathname), '..')
-const DEFAULT_COORDINATES_PATH = resolve(REPO_ROOT, 'data/coordinates.csv')
-const DEFAULT_METRO_PATH = resolve(REPO_ROOT, 'data/metro-vs-legal.csv')
+const DEFAULT_SUITE_ID = 'historical-2026-12'
 const DEFAULT_CACHE_DIR = resolve(REPO_ROOT, '.cache')
+const TASK_SET = new Set<string>(BENCHMARK_TASKS)
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolvePromise) => {
@@ -35,93 +57,204 @@ function sleep(ms: number): Promise<void> {
   })
 }
 
-function printHelp(): void {
-  console.log(`Usage: bun run src/cli.ts [options]
-
-Options:
-  --providers <list>     Comma-separated provider IDs (default: all available)
-                         Offline:  cities500, cities15000, 15k-no-pplx
-                         Public:   nominatim, photon, bigdatacloud
-                         Keyed:    onde, google, mapbox, geoapify, locationiq
-  --coordinates <path>   Path to coordinates CSV (default: data/coordinates.csv)
-  --metro-vs-legal       Also run supplementary unscored cases (data/metro-vs-legal.csv)
-  --format <fmt>         Output format: table | markdown | json (default: table)
-  --out <path>           Write full JSON snapshot to a file
-  --cache-dir <path>     Cache directory for GeoNames data (default: .cache)
-  --help                 Show this help message
-
-Environment:
-  ONDE_API_KEY           Secret key for Onde City API ("onde")
-  ONDE_BASE_URL          Override Onde API base URL (default: https://api.onde.earth)
-  GOOGLE_MAPS_API_KEY    API key for Google Maps Geocoding API ("google")
-  MAPBOX_ACCESS_TOKEN    Access token for Mapbox Geocoding API v6 ("mapbox")
-  GEOAPIFY_API_KEY       API key for Geoapify Reverse Geocoding API ("geoapify")
-  LOCATIONIQ_API_KEY     API key for LocationIQ Reverse Geocoding API ("locationiq")`)
+function isBenchmarkTask(value: string): value is BenchmarkTask {
+  return TASK_SET.has(value)
 }
 
-async function runProvider(
+function parseTaskList(raw: string | undefined): BenchmarkTask[] | undefined {
+  if (raw === undefined) return undefined
+  const tasks: BenchmarkTask[] = []
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim()
+    if (trimmed === '') continue
+    if (!isBenchmarkTask(trimmed)) {
+      throw new Error(
+        `Unknown task "${trimmed}". Valid tasks: ${BENCHMARK_TASKS.join(', ')}`
+      )
+    }
+    tasks.push(trimmed)
+  }
+  return tasks.length > 0 ? tasks : undefined
+}
+
+function parseNumberList(raw: string | undefined): number[] | undefined {
+  if (raw === undefined) return undefined
+  const numbers: number[] = []
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim()
+    if (trimmed === '') continue
+    const val = Number(trimmed)
+    if (!Number.isFinite(val) || val < 0) {
+      throw new Error(`Invalid distance "${trimmed}"`)
+    }
+    numbers.push(val)
+  }
+  return numbers.length > 0 ? numbers : undefined
+}
+
+function printHelp(): void {
+  console.log(`Usage: bun run src/cli.ts <command> [options]
+
+Commands:
+  run                     Execute providers against a versioned suite (default if omitted)
+  replay <archive.json>   Re-score an archived v2 RunArchive or legacy v1 snapshot offline
+  export <archive.json>   Export an archived run to GeoJSON, GeoPackage (.gpkg), or CSV
+  generate-transects      Generate paired boundary-transect cases from polygon GeoJSON
+  generate-perturbations  Generate displaced address-point cases from address GeoJSON
+  list-suites             List built-in versioned test suites
+  list-providers          List registered providers and their declared task capabilities
+
+Run options:
+  --suite <id|path>          Suite ID, manifest JSON, or CSV (default: ${DEFAULT_SUITE_ID})
+  --providers <list>         Comma-separated provider IDs (default: all registered)
+  --tasks <list>             Filter evaluated tasks (country, admin_hierarchy, municipality,
+                             locality, postal_code, street, address, water_uninhabited)
+  --scoring-profile <name>   strict-municipality | historical-2026-12
+  --geonames-file <path>     Pinned local GeoNames .txt or .zip file (records SHA-256)
+  --polygons <path>          Local GeoJSON polygons for offline containment provider
+  --country-polygons <path>  Local country GeoJSON for country-polygon + GeoNames baseline
+  --import <path>            Import JSON/JSONL records (PostGIS or custom geocoder output)
+  --import-label <text>      Display label for imported provider
+  --allow-public-bulk        Override the ${PUBLIC_DEMO_MAX_CASES}-case guard on public Nominatim/BigDataCloud
+  --out <path>               Write full versioned RunArchive JSON (includes raw responses)
+  --export-geojson <path>    Export QGIS-ready GeoJSON FeatureCollection
+  --export-gpkg <path>       Export OGC GeoPackage (.gpkg, Bun only)
+  --export-csv <path>        Export flat per-case CSV
+  --include-displacement     Include query->returned LineStrings in GeoJSON export
+  --format <fmt>             table | markdown | json (default: table)
+  --cache-dir <path>         Cache directory for GeoNames data (default: .cache)
+
+Replay / Export options:
+  --suite <id|path>          Override suite manifest used for scoring
+  --scoring-profile <name>   strict-municipality | historical-2026-12
+  --tasks <list>             Filter tasks to evaluate
+  --renormalize              Re-run current normalizers over stored raw provider responses
+  --export-geojson <path>    Export QGIS-ready GeoJSON
+  --export-gpkg <path>       Export OGC GeoPackage (.gpkg, Bun only)
+  --export-csv <path>        Export flat CSV
+  --format <fmt>             table | markdown | json (default: table)
+
+Generator options:
+  --input <path>             Input GeoJSON FeatureCollection
+  --out-dir <path>           Output directory for generated suite.json + cases.csv
+  --suite-id <id>            Generated suite ID
+  --geography <label>        Geography tag (e.g. us-ma)
+  --source <text>            Reference dataset attribution
+  --country <code>           Default ISO 3166-1 alpha-2 country code (e.g. US, NZ)
+  --distances <list>         Comma-separated distances in meters
+  --uncertainty <m>          Exclude transect distances <= reference uncertainty (m)
+  --max-stations <n>         Max boundary transect stations (default: 25)
+  --max-points <n>           Max address source points (default: 50)
+  --seed <n>                 Deterministic PRNG seed (default: 20261219)
+
+Environment:
+  NOMINATIM_BASE_URL         Self-hosted Nominatim URL (default: public server)
+  PHOTON_BASE_URL            Self-hosted Photon URL (default: public server)
+  ONDE_API_KEY               Onde City API key ("onde")
+  ONDE_BASE_URL              Override Onde API base URL
+  GOOGLE_MAPS_API_KEY        Google Maps Geocoding key ("google")
+  MAPBOX_ACCESS_TOKEN        Mapbox Geocoding v6 token ("mapbox")
+  GEOAPIFY_API_KEY           Geoapify key ("geoapify")
+  LOCATIONIQ_API_KEY         LocationIQ key ("locationiq")
+  HERE_API_KEY               HERE Revgeocode key ("here")
+  OPENCAGE_API_KEY           OpenCage key ("opencage")`)
+}
+
+async function emitExports(
+  report: EvaluationReport,
+  options: {
+    readonly geojson?: string
+    readonly gpkg?: string
+    readonly csv?: string
+    readonly includeDisplacement?: boolean
+  }
+): Promise<void> {
+  if (options.geojson !== undefined) {
+    await writeGeoJsonExport(options.geojson, report, {
+      includeDisplacementLines: options.includeDisplacement === true
+    })
+    process.stderr.write(`Wrote GeoJSON export to ${resolve(options.geojson)}\n`)
+  }
+  if (options.gpkg !== undefined) {
+    await writeGeoPackageExport(options.gpkg, report)
+    process.stderr.write(`Wrote GeoPackage export to ${resolve(options.gpkg)}\n`)
+  }
+  if (options.csv !== undefined) {
+    await writeCsvExport(options.csv, report)
+    process.stderr.write(`Wrote CSV export to ${resolve(options.csv)}\n`)
+  }
+}
+
+function printReport(report: EvaluationReport, format: string): void {
+  if (format === 'json') {
+    console.log(JSON.stringify(report, null, 2))
+  } else if (format === 'markdown') {
+    console.log(formatMarkdownReport(report))
+  } else {
+    console.log(formatTerminalReport(report))
+  }
+}
+
+async function executeProvider(
   provider: ProviderDefinition,
-  coordinates: readonly TestCoordinate[]
-): Promise<ScoredEntry[]> {
-  const entries: ScoredEntry[] = []
-  for (let index = 0; index < coordinates.length; index++) {
-    const coord = coordinates[index]
-    if (coord === undefined) continue
+  cases: readonly BenchmarkCase[]
+): Promise<ProviderRunArchive> {
+  const records: ProviderExecutionRecord[] = []
+  for (let index = 0; index < cases.length; index++) {
+    const item = cases[index]
+    if (item === undefined) continue
     if (index > 0 && provider.delayMs > 0) {
       await sleep(provider.delayMs)
     }
-    let result: LookupResult
+    let response: NormalizedResponse
     try {
-      result = await provider.lookup(coord.latitude, coord.longitude)
+      response = await provider.lookup(item.latitude, item.longitude, item.id)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      result = { city: null, countryCode: null, error: message }
-    }
-    entries.push(scoreResult(coord, result))
-  }
-  return entries
-}
-
-async function runMetroVsLegal(
-  providers: readonly ProviderDefinition[],
-  csvPath: string
-): Promise<MetroVsLegalReportRow[]> {
-  const cases = await loadMetroVsLegalCases(csvPath)
-  const rows: MetroVsLegalReportRow[] = []
-
-  for (let caseIndex = 0; caseIndex < cases.length; caseIndex++) {
-    const testCase = cases[caseIndex]
-    if (testCase === undefined) continue
-    const outputs: Record<string, LookupResult> = {}
-    for (const provider of providers) {
-      if (provider.delayMs > 0) {
-        await sleep(provider.delayMs)
-      }
-      try {
-        outputs[provider.id] = await provider.lookup(
-          testCase.latitude,
-          testCase.longitude
-        )
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        outputs[provider.id] = { city: null, countryCode: null, error: message }
+      response = {
+        status: 'unavailable',
+        countryCode: null,
+        municipality: null,
+        locality: null,
+        error: message
       }
     }
-    rows.push({ testCase, outputs })
+    records.push({ caseId: item.id, response })
   }
 
-  return rows
+  const datasetMeta =
+    provider.getDatasetMeta !== undefined
+      ? await provider.getDatasetMeta()
+      : undefined
+
+  return {
+    provider: provider.capabilities,
+    ...(datasetMeta !== undefined ? { datasetMeta } : {}),
+    records
+  }
 }
 
-async function main(): Promise<void> {
+async function handleRun(argv: readonly string[]): Promise<void> {
   const { values } = parseArgs({
-    args: process.argv.slice(2),
+    args: [...argv],
     options: {
-      providers: { type: 'string' },
+      suite: { type: 'string' },
       coordinates: { type: 'string' },
-      'metro-vs-legal': { type: 'boolean', default: false },
+      providers: { type: 'string' },
+      tasks: { type: 'string' },
+      'scoring-profile': { type: 'string' },
+      'geonames-file': { type: 'string' },
+      polygons: { type: 'string' },
+      'country-polygons': { type: 'string' },
+      import: { type: 'string' },
+      'import-label': { type: 'string' },
+      'allow-public-bulk': { type: 'boolean', default: false },
       format: { type: 'string', default: 'table' },
       out: { type: 'string' },
+      'export-geojson': { type: 'string' },
+      'export-gpkg': { type: 'string' },
+      'export-csv': { type: 'string' },
+      'include-displacement': { type: 'boolean', default: false },
       'cache-dir': { type: 'string' },
       help: { type: 'boolean', default: false }
     }
@@ -132,27 +265,50 @@ async function main(): Promise<void> {
     return
   }
 
-  const format = values.format
+  const format = values.format ?? 'table'
   if (format !== 'table' && format !== 'markdown' && format !== 'json') {
     throw new Error(
       `Unsupported --format "${format}". Expected table, markdown, or json.`
     )
   }
 
-  const coordinatesPath = resolve(
-    values.coordinates ?? DEFAULT_COORDINATES_PATH
+  const suiteRef = values.suite ?? values.coordinates ?? DEFAULT_SUITE_ID
+  const loadedSuite = await resolveSuite(suiteRef, REPO_ROOT)
+
+  const profileRaw = values['scoring-profile']
+  if (profileRaw !== undefined && !isScoringProfile(profileRaw)) {
+    throw new Error(
+      `Unknown --scoring-profile "${profileRaw}". Expected strict-municipality or historical-2026-12.`
+    )
+  }
+  const scoringProfile: ScoringProfile =
+    profileRaw ?? loadedSuite.manifest.defaultScoringProfile
+  const cases = applyScoringProfile(
+    loadedSuite.cases,
+    loadedSuite.manifest,
+    scoringProfile
   )
+
+  const requestedTasks = parseTaskList(values.tasks) ?? loadedSuite.manifest.tasks
   const cacheDir = resolve(values['cache-dir'] ?? DEFAULT_CACHE_DIR)
-  const coordinates = await loadCoordinates(coordinatesPath)
 
   const registry = createProviderRegistry({
     cacheDir,
+    geonamesFile: values['geonames-file'],
+    polygonsFile: values.polygons,
+    countryPolygonsFile: values['country-polygons'],
+    importFile: values.import,
+    importLabel: values['import-label'],
+    nominatimBaseUrl: process.env.NOMINATIM_BASE_URL,
+    photonBaseUrl: process.env.PHOTON_BASE_URL,
     ondeApiKey: process.env.ONDE_API_KEY,
     ondeBaseUrl: process.env.ONDE_BASE_URL,
     googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY,
     mapboxAccessToken: process.env.MAPBOX_ACCESS_TOKEN,
     geoapifyApiKey: process.env.GEOAPIFY_API_KEY,
-    locationIqApiKey: process.env.LOCATIONIQ_API_KEY
+    locationIqApiKey: process.env.LOCATIONIQ_API_KEY,
+    hereApiKey: process.env.HERE_API_KEY,
+    openCageApiKey: process.env.OPENCAGE_API_KEY
   })
 
   let selectedProviders: readonly ProviderDefinition[]
@@ -161,10 +317,13 @@ async function main(): Promise<void> {
       .split(',')
       .map((id) => id.trim())
       .filter((id) => id !== '')
-    const byId = new Map(registry.map((provider) => [provider.id, provider]))
+    const byId = new Map(
+      registry.map((provider) => [provider.capabilities.id, provider])
+    )
     const resolved: ProviderDefinition[] = []
     for (const id of requestedIds) {
-      const provider = byId.get(id)
+      const alias = id === 'cities15000' ? 'cities500-pop15k' : id
+      const provider = byId.get(alias)
       if (provider === undefined) {
         const envVar = ENV_GATED_PROVIDER_VARS[id]
         const extra =
@@ -180,41 +339,329 @@ async function main(): Promise<void> {
     selectedProviders = registry
   }
 
-  const summaries = []
-  for (const provider of selectedProviders) {
-    process.stderr.write(`Running ${provider.label}...\n`)
-    const entries = await runProvider(provider, coordinates)
-    summaries.push(
-      summarizeProvider(provider.id, provider.label, provider.kind, entries)
+  if (cases.length > PUBLIC_DEMO_MAX_CASES && !values['allow-public-bulk']) {
+    const blocked = selectedProviders.filter(
+      (p) => p.capabilities.deploymentScale === 'small_sample_only'
     )
+    if (blocked.length > 0) {
+      const names = blocked.map((p) => p.capabilities.id).join(', ')
+      throw new Error(
+        `Refusing to send ${cases.length} requests to public small-sample endpoint(s): ${names}. ` +
+          `Public Nominatim excludes systematic batch queries and BigDataCloud's free client endpoint targets live device locations. ` +
+          `Use self-hosted URLs (NOMINATIM_BASE_URL / PHOTON_BASE_URL), local/batch providers, or pass --allow-public-bulk.`
+      )
+    }
   }
 
-  let metroVsLegal: MetroVsLegalReportRow[] | undefined
-  if (values['metro-vs-legal']) {
-    process.stderr.write('Running supplementary metro-vs-legal cases...\n')
-    metroVsLegal = await runMetroVsLegal(selectedProviders, DEFAULT_METRO_PATH)
+  const providerRuns: ProviderRunArchive[] = []
+  for (const provider of selectedProviders) {
+    process.stderr.write(`Running ${provider.capabilities.label}...\n`)
+    providerRuns.push(await executeProvider(provider, cases))
   }
 
-  const snapshot: BenchmarkSnapshot = {
+  const archive: RunArchive = {
+    schemaVersion: SCHEMA_VERSION,
     generatedAt: new Date().toISOString(),
-    coordinateCount: coordinates.length,
-    providers: summaries,
-    ...(metroVsLegal !== undefined ? { metroVsLegal } : {})
+    suite: {
+      id: loadedSuite.manifest.id,
+      version: loadedSuite.manifest.version,
+      collection: loadedSuite.manifest.collection,
+      geography: loadedSuite.manifest.geography,
+      casesSha256: loadedSuite.casesSha256,
+      caseCount: cases.length,
+      tasks: [...loadedSuite.manifest.tasks]
+    },
+    providerRuns
   }
 
   if (values.out !== undefined) {
     const outPath = resolve(values.out)
     await mkdir(dirname(outPath), { recursive: true })
-    await writeFile(outPath, `${JSON.stringify(snapshot, null, 2)}\n`, 'utf8')
-    process.stderr.write(`Wrote snapshot to ${outPath}\n`)
+    await writeFile(outPath, `${JSON.stringify(archive, null, 2)}\n`, 'utf8')
+    process.stderr.write(`Wrote run archive to ${outPath}\n`)
   }
 
-  if (format === 'json') {
-    console.log(JSON.stringify(snapshot, null, 2))
-  } else if (format === 'markdown') {
-    console.log(formatMarkdownReport(snapshot, coordinates))
-  } else {
-    console.log(formatTerminalReport(snapshot))
+  const report = evaluateRunArchive(archive, cases, requestedTasks, scoringProfile)
+  await emitExports(report, {
+    geojson: values['export-geojson'],
+    gpkg: values['export-gpkg'],
+    csv: values['export-csv'],
+    includeDisplacement: values['include-displacement']
+  })
+  printReport(report, format)
+}
+
+async function handleReplayOrExport(
+  command: 'replay' | 'export',
+  argv: readonly string[]
+): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: [...argv],
+    allowPositionals: true,
+    options: {
+      suite: { type: 'string' },
+      'scoring-profile': { type: 'string' },
+      tasks: { type: 'string' },
+      renormalize: { type: 'boolean', default: false },
+      format: { type: 'string', default: 'table' },
+      'export-geojson': { type: 'string' },
+      'export-gpkg': { type: 'string' },
+      'export-csv': { type: 'string' },
+      'include-displacement': { type: 'boolean', default: false },
+      help: { type: 'boolean', default: false }
+    }
+  })
+
+  if (values.help) {
+    printHelp()
+    return
+  }
+
+  const archivePath = positionals[0]
+  if (archivePath === undefined) {
+    throw new Error(`Usage: bun run src/cli.ts ${command} <archive.json> [options]`)
+  }
+
+  const profileRaw = values['scoring-profile']
+  if (profileRaw !== undefined && !isScoringProfile(profileRaw)) {
+    throw new Error(
+      `Unknown --scoring-profile "${profileRaw}". Expected strict-municipality or historical-2026-12.`
+    )
+  }
+
+  const report = await replayArchive({
+    archivePath,
+    repoRoot: REPO_ROOT,
+    suiteRef: values.suite,
+    scoringProfile: profileRaw,
+    tasks: parseTaskList(values.tasks),
+    renormalizeRaw: values.renormalize
+  })
+
+  await emitExports(report, {
+    geojson: values['export-geojson'],
+    gpkg: values['export-gpkg'],
+    csv: values['export-csv'],
+    includeDisplacement: values['include-displacement']
+  })
+
+  if (command === 'replay') {
+    printReport(report, values.format ?? 'table')
+  }
+}
+
+async function handleGenerateTransects(argv: readonly string[]): Promise<void> {
+  const { values } = parseArgs({
+    args: [...argv],
+    options: {
+      input: { type: 'string' },
+      'out-dir': { type: 'string' },
+      'suite-id': { type: 'string' },
+      geography: { type: 'string', default: 'custom' },
+      source: { type: 'string', default: 'User-supplied polygon GeoJSON' },
+      country: { type: 'string' },
+      'name-prop': { type: 'string' },
+      'id-prop': { type: 'string' },
+      distances: { type: 'string' },
+      uncertainty: { type: 'string', default: '0' },
+      'max-stations': { type: 'string', default: '25' },
+      seed: { type: 'string', default: '20261219' },
+      help: { type: 'boolean', default: false }
+    }
+  })
+
+  if (values.help || values.input === undefined || values['out-dir'] === undefined) {
+    printHelp()
+    if (!values.help) {
+      throw new Error('generate-transects requires --input and --out-dir')
+    }
+    return
+  }
+
+  const polygons = await loadPolygonFeatures(values.input, {
+    nameProperty: values['name-prop'],
+    idProperty: values['id-prop'],
+    defaultCountryCode: values.country
+  })
+
+  const suiteId = values['suite-id'] ?? `transects-${values.geography}`
+  const distances = parseNumberList(values.distances) ?? [
+    ...DEFAULT_TRANSECT_DISTANCES_M
+  ]
+  const cases = generateBoundaryTransectCases(polygons, {
+    suiteId,
+    suiteVersion: '1.0.0',
+    geography: values.geography ?? 'custom',
+    referenceSource: values.source ?? 'User-supplied polygon GeoJSON',
+    distancesM: distances,
+    positionalUncertaintyM: Number(values.uncertainty ?? '0'),
+    maxStations: Number(values['max-stations'] ?? '25'),
+    seed: Number(values.seed ?? '20261219'),
+    defaultCountryCode: values.country
+  })
+
+  const manifest: SuiteManifest = {
+    id: suiteId,
+    version: '1.0.0',
+    title: `Boundary transects (${values.geography ?? 'custom'})`,
+    description: `Paired points generated at ${distances.join(', ')}m across administrative boundaries.`,
+    collection: 'adversarial',
+    geography: values.geography ?? 'custom',
+    tasks: values.country
+      ? ['country', 'municipality']
+      : ['municipality'],
+    defaultScoringProfile: 'strict-municipality',
+    casesFile: 'cases.csv',
+    casesFormat: 'v2-csv',
+    referenceSources: [values.source ?? 'User-supplied polygon GeoJSON']
+  }
+
+  const { manifestPath, casesPath } = await writeGeneratedSuite(
+    values['out-dir'],
+    manifest,
+    cases
+  )
+  console.log(
+    `Generated ${cases.length} transect cases across ${polygons.length} polygons.\nManifest: ${manifestPath}\nCases: ${casesPath}`
+  )
+}
+
+async function handleGeneratePerturbations(argv: readonly string[]): Promise<void> {
+  const { values } = parseArgs({
+    args: [...argv],
+    options: {
+      input: { type: 'string' },
+      'out-dir': { type: 'string' },
+      'suite-id': { type: 'string' },
+      geography: { type: 'string', default: 'custom' },
+      source: { type: 'string', default: 'User-supplied address point GeoJSON' },
+      country: { type: 'string' },
+      distances: { type: 'string' },
+      'max-points': { type: 'string', default: '50' },
+      seed: { type: 'string', default: '20261219' },
+      help: { type: 'boolean', default: false }
+    }
+  })
+
+  if (values.help || values.input === undefined || values['out-dir'] === undefined) {
+    printHelp()
+    if (!values.help) {
+      throw new Error('generate-perturbations requires --input and --out-dir')
+    }
+    return
+  }
+
+  const points = await loadAddressPointFeatures(values.input)
+  const suiteId = values['suite-id'] ?? `address-perturbation-${values.geography}`
+  const distances = parseNumberList(values.distances) ?? [
+    ...DEFAULT_PERTURBATION_DISTANCES_M
+  ]
+
+  const cases = generateAddressPerturbationCases(points, {
+    suiteId,
+    suiteVersion: '1.0.0',
+    geography: values.geography ?? 'custom',
+    referenceSource: values.source ?? 'User-supplied address point GeoJSON',
+    distancesM: distances,
+    maxSourcePoints: Number(values['max-points'] ?? '50'),
+    seed: Number(values.seed ?? '20261219'),
+    defaultCountryCode: values.country
+  })
+
+  const manifest: SuiteManifest = {
+    id: suiteId,
+    version: '1.0.0',
+    title: `Address perturbation (${values.geography ?? 'custom'})`,
+    description: `Authoritative address points displaced by ${distances.join(', ')}m.`,
+    collection: 'adversarial',
+    geography: values.geography ?? 'custom',
+    tasks: ['municipality', 'postal_code', 'street', 'address'],
+    defaultScoringProfile: 'strict-municipality',
+    casesFile: 'cases.csv',
+    casesFormat: 'v2-csv',
+    referenceSources: [values.source ?? 'User-supplied address point GeoJSON']
+  }
+
+  const { manifestPath, casesPath } = await writeGeneratedSuite(
+    values['out-dir'],
+    manifest,
+    cases
+  )
+  console.log(
+    `Generated ${cases.length} perturbation cases from ${points.length} address points.\nManifest: ${manifestPath}\nCases: ${casesPath}`
+  )
+}
+
+async function handleListSuites(): Promise<void> {
+  const suites = await listBuiltInSuites(REPO_ROOT)
+  for (const suite of suites) {
+    console.log(
+      `${suite.id}@${suite.version} [${suite.collection}, ${suite.geography}]: ${suite.title}`
+    )
+    console.log(`  tasks: ${suite.tasks.join(', ')}`)
+    console.log(`  default profile: ${suite.defaultScoringProfile}`)
+  }
+}
+
+function handleListProviders(): void {
+  const registry = createProviderRegistry({
+    cacheDir: DEFAULT_CACHE_DIR,
+    ondeApiKey: process.env.ONDE_API_KEY,
+    googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY,
+    mapboxAccessToken: process.env.MAPBOX_ACCESS_TOKEN,
+    geoapifyApiKey: process.env.GEOAPIFY_API_KEY,
+    locationIqApiKey: process.env.LOCATIONIQ_API_KEY,
+    hereApiKey: process.env.HERE_API_KEY,
+    openCageApiKey: process.env.OPENCAGE_API_KEY
+  })
+  for (const provider of registry) {
+    const cap = provider.capabilities
+    console.log(
+      `${cap.id} (${cap.kind}, ${cap.deploymentScale}): ${cap.label}`
+    )
+    console.log(`  tasks: ${cap.supportedTasks.join(', ')}`)
+    console.log(`  notes: ${cap.algorithmNote}`)
+  }
+}
+
+async function main(): Promise<void> {
+  const rawArgs = process.argv.slice(2)
+  const first = rawArgs[0]
+
+  if (first === undefined || first.startsWith('-')) {
+    await handleRun(rawArgs)
+    return
+  }
+
+  switch (first) {
+    case 'run':
+      await handleRun(rawArgs.slice(1))
+      return
+    case 'replay':
+      await handleReplayOrExport('replay', rawArgs.slice(1))
+      return
+    case 'export':
+      await handleReplayOrExport('export', rawArgs.slice(1))
+      return
+    case 'generate-transects':
+      await handleGenerateTransects(rawArgs.slice(1))
+      return
+    case 'generate-perturbations':
+      await handleGeneratePerturbations(rawArgs.slice(1))
+      return
+    case 'list-suites':
+      await handleListSuites()
+      return
+    case 'list-providers':
+      handleListProviders()
+      return
+    case 'help':
+    case '--help':
+    case '-h':
+      printHelp()
+      return
+    default:
+      throw new Error(`Unknown command "${first}". Run with --help for usage.`)
   }
 }
 

@@ -1,12 +1,38 @@
+import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import {
   findNearestPlace,
   type GeoNamesPlace,
-  loadGeoNamesPlaces
+  type LoadedGeoNamesDataset,
+  loadGeoNamesDataset
 } from './geonames.ts'
-import type { LookupResult } from './scoring.ts'
+import {
+  loadPolygonFeatures,
+  type NamedPolygonFeature,
+  pointInGeometry
+} from './geometry.ts'
+import {
+  normalizeBigDataCloudResponse,
+  normalizeGeoapifyResponse,
+  normalizeGoogleResponse,
+  normalizeHereResponse,
+  normalizeImportedRecord,
+  normalizeMapboxResponse,
+  normalizeOndeResponse,
+  normalizeOpenCageResponse,
+  normalizeOsmResponse,
+  normalizePhotonResponse
+} from './normalize.ts'
+import type {
+  BenchmarkTask,
+  NormalizedResponse,
+  ProviderCapabilities
+} from './types.ts'
 
 export const BENCHMARK_USER_AGENT =
-  'reverse-geocoding-benchmark/1.0 (https://github.com/alatuslabs/reverse-geocoding-benchmark)'
+  'reverse-geocoding-benchmark/2.0 (https://github.com/alatuslabs/reverse-geocoding-benchmark)'
+
+export const PUBLIC_DEMO_MAX_CASES = 30
 
 const REQUEST_TIMEOUT_MS = 15_000
 const NOMINATIM_DELAY_MS = 1_100
@@ -15,33 +41,73 @@ const PAID_API_DELAY_MS = 250
 const LOCATIONIQ_DELAY_MS = 600
 const GEONAMES_MIN_POPULATION = 15_000
 
+const CITY_ONLY_TASKS: readonly BenchmarkTask[] = [
+  'country',
+  'municipality',
+  'locality',
+  'water_uninhabited'
+]
+
+const ADMIN_AND_CITY_TASKS: readonly BenchmarkTask[] = [
+  'country',
+  'admin_hierarchy',
+  'municipality',
+  'locality',
+  'postal_code',
+  'water_uninhabited'
+]
+
+const FULL_GEOCODER_TASKS: readonly BenchmarkTask[] = [
+  'country',
+  'admin_hierarchy',
+  'municipality',
+  'locality',
+  'postal_code',
+  'street',
+  'address',
+  'water_uninhabited'
+]
+
 export const ENV_GATED_PROVIDER_VARS: Readonly<Record<string, string>> = {
   onde: 'ONDE_API_KEY',
   google: 'GOOGLE_MAPS_API_KEY',
   mapbox: 'MAPBOX_ACCESS_TOKEN',
   geoapify: 'GEOAPIFY_API_KEY',
-  locationiq: 'LOCATIONIQ_API_KEY'
+  locationiq: 'LOCATIONIQ_API_KEY',
+  here: 'HERE_API_KEY',
+  opencage: 'OPENCAGE_API_KEY'
 }
 
 export type ProviderDefinition = {
-  readonly id: string
-  readonly label: string
-  readonly kind: 'offline' | 'boundary'
+  readonly capabilities: ProviderCapabilities
   readonly delayMs: number
+  readonly getDatasetMeta?: () => Promise<
+    Readonly<Record<string, string | number>> | undefined
+  >
   readonly lookup: (
     latitude: number,
-    longitude: number
-  ) => Promise<LookupResult>
+    longitude: number,
+    caseId?: string
+  ) => Promise<NormalizedResponse>
 }
 
 export type ProviderRegistryOptions = {
   readonly cacheDir: string
+  readonly geonamesFile?: string
+  readonly polygonsFile?: string
+  readonly countryPolygonsFile?: string
+  readonly importFile?: string
+  readonly importLabel?: string
+  readonly nominatimBaseUrl?: string
+  readonly photonBaseUrl?: string
   readonly ondeApiKey?: string
   readonly ondeBaseUrl?: string
   readonly googleMapsApiKey?: string
   readonly mapboxAccessToken?: string
   readonly geoapifyApiKey?: string
   readonly locationIqApiKey?: string
+  readonly hereApiKey?: string
+  readonly openCageApiKey?: string
   readonly userAgent?: string
 }
 
@@ -55,58 +121,79 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function asNonEmptyString(value: unknown): string | null {
-  if (typeof value !== 'string') return null
-  const trimmed = value.trim()
-  return trimmed === '' ? null : trimmed
-}
-
-function asCountryCode(value: unknown): string | null {
-  const code = asNonEmptyString(value)
-  return code === null ? null : code.toUpperCase()
-}
-
-function asFiniteNumber(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
-}
-
-async function fetchJson(
+async function fetchJsonTimed(
   url: string,
   headers: Readonly<Record<string, string>>
-): Promise<unknown> {
+): Promise<{ readonly body: unknown; readonly latencyMs: number }> {
+  const started = performance.now()
   const response = await fetch(url, {
     headers,
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
   })
+  const latencyMs = Math.round(performance.now() - started)
   if (!response.ok) {
     throw new Error(`HTTP ${response.status} ${response.statusText}`.trim())
   }
-  return response.json()
+  return { body: await response.json(), latencyMs }
+}
+
+function attachLatency(
+  result: NormalizedResponse,
+  latencyMs: number
+): NormalizedResponse {
+  return { ...result, latencyMs }
 }
 
 function makeGeoNamesProviders(
-  loadPlaces: () => Promise<readonly GeoNamesPlace[]>
+  loadDataset: () => Promise<LoadedGeoNamesDataset>,
+  countryPolygons?: () => Promise<readonly NamedPolygonFeature[]>
 ): ProviderDefinition[] {
   let cached15k: readonly GeoNamesPlace[] | undefined
   let cached15kNoPplx: readonly GeoNamesPlace[] | undefined
 
-  return [
+  const datasetMeta = async () => {
+    const ds = await loadDataset()
+    return {
+      sourcePath: ds.sourcePath,
+      sha256: ds.sha256,
+      placeCount: ds.places.length,
+      pinned: ds.isPinnedFile ? 'yes' : 'no'
+    }
+  }
+
+  const providers: ProviderDefinition[] = [
     {
-      id: 'cities500',
-      label: 'GeoNames cities500',
-      kind: 'offline',
+      capabilities: {
+        id: 'cities500',
+        label: 'GeoNames cities500',
+        kind: 'offline',
+        deploymentScale: 'local',
+        configVersion: '2.0.0',
+        supportedTasks: CITY_ONLY_TASKS,
+        algorithmNote:
+          'Spherical Haversine nearest centroid over GeoNames cities500.txt (no polygons, no distance cap).'
+      },
       delayMs: 0,
+      getDatasetMeta: datasetMeta,
       lookup: async (lat, lon) =>
-        findNearestPlace(await loadPlaces(), lat, lon)
+        findNearestPlace((await loadDataset()).places, lat, lon)
     },
     {
-      id: 'cities15000',
-      label: 'GeoNames cities15000',
-      kind: 'offline',
+      capabilities: {
+        id: 'cities500-pop15k',
+        label: 'GeoNames cities500 (pop >= 15k)',
+        kind: 'offline',
+        deploymentScale: 'local',
+        configVersion: '2.0.0',
+        supportedTasks: CITY_ONLY_TASKS,
+        algorithmNote:
+          'Spherical Haversine nearest centroid over cities500.txt filtered to population >= 15,000.'
+      },
       delayMs: 0,
+      getDatasetMeta: datasetMeta,
       lookup: async (lat, lon) => {
         if (cached15k === undefined) {
-          cached15k = (await loadPlaces()).filter(
+          cached15k = (await loadDataset()).places.filter(
             (place) => place.population >= GEONAMES_MIN_POPULATION
           )
         }
@@ -114,13 +201,21 @@ function makeGeoNamesProviders(
       }
     },
     {
-      id: '15k-no-pplx',
-      label: 'GeoNames 15k, no PPLX',
-      kind: 'offline',
+      capabilities: {
+        id: '15k-no-pplx',
+        label: 'GeoNames cities500 (pop >= 15k, no PPLX)',
+        kind: 'offline',
+        deploymentScale: 'local',
+        configVersion: '2.0.0',
+        supportedTasks: CITY_ONLY_TASKS,
+        algorithmNote:
+          'Spherical Haversine nearest centroid over cities500.txt filtered to population >= 15,000 and feature_code != PPLX.'
+      },
       delayMs: 0,
+      getDatasetMeta: datasetMeta,
       lookup: async (lat, lon) => {
         if (cached15kNoPplx === undefined) {
-          cached15kNoPplx = (await loadPlaces()).filter(
+          cached15kNoPplx = (await loadDataset()).places.filter(
             (place) =>
               place.population >= GEONAMES_MIN_POPULATION &&
               place.featureCode !== 'PPLX'
@@ -130,253 +225,219 @@ function makeGeoNamesProviders(
       }
     }
   ]
-}
 
-function parseOsmAddressResponse(body: unknown): LookupResult {
-  if (!isRecord(body)) {
-    return { city: null, countryCode: null, error: 'Unexpected JSON shape' }
-  }
-  if (typeof body.error === 'string') {
-    return { city: null, countryCode: null, note: body.error }
-  }
-  const address = isRecord(body.address) ? body.address : null
-  if (address === null) {
-    return { city: null, countryCode: null }
-  }
-  const city =
-    asNonEmptyString(address.city) ??
-    asNonEmptyString(address.town) ??
-    asNonEmptyString(address.village) ??
-    asNonEmptyString(address.municipality) ??
-    null
-  const countryCode =
-    asNonEmptyString(address.country_code)?.toUpperCase() ?? null
-  const displayName = asNonEmptyString(body.name)
-  const note =
-    displayName !== null && displayName !== city
-      ? `name: ${displayName}`
-      : undefined
-  return { city, countryCode, ...(note !== undefined ? { note } : {}) }
-}
-
-function parsePhotonResponse(body: unknown): LookupResult {
-  if (!isRecord(body) || !Array.isArray(body.features)) {
-    return { city: null, countryCode: null, error: 'Unexpected JSON shape' }
-  }
-  const first = body.features[0]
-  if (!isRecord(first) || !isRecord(first.properties)) {
-    return { city: null, countryCode: null }
-  }
-  const props = first.properties
-  const city = asNonEmptyString(props.city)
-  const countryCode =
-    asNonEmptyString(props.countrycode)?.toUpperCase() ?? null
-  const name = asNonEmptyString(props.name)
-  const osmValue = asNonEmptyString(props.osm_value)
-  const noteParts: string[] = []
-  if (city === null && name !== null) {
-    noteParts.push(`properties.name: ${name}`)
-  }
-  if (osmValue !== null) {
-    noteParts.push(`osm_value: ${osmValue}`)
-  }
-  return {
-    city,
-    countryCode,
-    ...(noteParts.length > 0 ? { note: noteParts.join(', ') } : {})
-  }
-}
-
-function parseBigDataCloudResponse(body: unknown): LookupResult {
-  if (!isRecord(body)) {
-    return { city: null, countryCode: null, error: 'Unexpected JSON shape' }
-  }
-  const city = asNonEmptyString(body.city)
-  const countryCode =
-    asNonEmptyString(body.countryCode)?.toUpperCase() ?? null
-  const locality = asNonEmptyString(body.locality)
-  const note =
-    locality !== null && locality !== city ? `locality: ${locality}` : undefined
-  return { city, countryCode, ...(note !== undefined ? { note } : {}) }
-}
-
-function parseOndeResponse(body: unknown): LookupResult {
-  if (!isRecord(body) || !Array.isArray(body.features)) {
-    return { city: null, countryCode: null, error: 'Unexpected JSON shape' }
-  }
-  const first = body.features[0]
-  if (!isRecord(first) || !isRecord(first.properties)) {
-    return { city: null, countryCode: null }
-  }
-  const props = first.properties
-  const city = asNonEmptyString(props.name)
-  const country = isRecord(props.country) ? props.country : null
-  const countryCode =
-    country !== null
-      ? asNonEmptyString(country.code)?.toUpperCase() ?? null
-      : null
-  const distanceKm = asFiniteNumber(props.distanceKm)
-  return {
-    city,
-    countryCode,
-    ...(distanceKm !== undefined ? { distanceKm } : {})
-  }
-}
-
-function parseGoogleResponse(body: unknown): LookupResult {
-  if (!isRecord(body) || typeof body.status !== 'string') {
-    return { city: null, countryCode: null, error: 'Unexpected JSON shape' }
-  }
-  if (body.status === 'ZERO_RESULTS') {
-    return { city: null, countryCode: null }
-  }
-  if (body.status !== 'OK') {
-    return {
-      city: null,
-      countryCode: null,
-      error: asNonEmptyString(body.error_message) ?? body.status
-    }
-  }
-  if (!Array.isArray(body.results)) {
-    return { city: null, countryCode: null, error: 'Unexpected JSON shape' }
-  }
-
-  let locality: string | null = null
-  let postalTown: string | null = null
-  let countryCode: string | null = null
-
-  for (const item of body.results) {
-    if (!isRecord(item) || !Array.isArray(item.address_components)) continue
-    for (const component of item.address_components) {
-      if (!isRecord(component) || !Array.isArray(component.types)) continue
-      const types = component.types.filter(
-        (type): type is string => typeof type === 'string'
-      )
-      if (locality === null && types.includes('locality')) {
-        locality = asNonEmptyString(component.long_name)
+  if (countryPolygons !== undefined) {
+    providers.push({
+      capabilities: {
+        id: 'country-poly-geonames',
+        label: 'Country polygon + GeoNames (15k, no PPLX)',
+        kind: 'offline',
+        deploymentScale: 'local',
+        configVersion: '2.0.0',
+        supportedTasks: CITY_ONLY_TASKS,
+        algorithmNote:
+          'Containment check against user-supplied country polygons before nearest-centroid lookup within the matched country.'
+      },
+      delayMs: 0,
+      getDatasetMeta: datasetMeta,
+      lookup: async (lat, lon) => {
+        const polygons = await countryPolygons()
+        const matched = polygons.find((poly) =>
+          pointInGeometry(lon, lat, poly.geometry, poly.bbox)
+        )
+        if (matched === undefined) {
+          return {
+            status: 'empty',
+            countryCode: null,
+            municipality: null,
+            locality: null,
+            note: 'Outside supplied country polygons'
+          }
+        }
+        const countryCode = matched.countryCode ?? matched.id.toUpperCase()
+        if (cached15kNoPplx === undefined) {
+          cached15kNoPplx = (await loadDataset()).places.filter(
+            (place) =>
+              place.population >= GEONAMES_MIN_POPULATION &&
+              place.featureCode !== 'PPLX'
+          )
+        }
+        return findNearestPlace(cached15kNoPplx, lat, lon, countryCode)
       }
-      if (postalTown === null && types.includes('postal_town')) {
-        postalTown = asNonEmptyString(component.long_name)
-      }
-      if (countryCode === null && types.includes('country')) {
-        countryCode = asCountryCode(component.short_name)
-      }
+    })
+  }
+
+  return providers
+}
+
+async function loadImportedMap(
+  importPath: string
+): Promise<ReadonlyMap<string, unknown>> {
+  const text = await readFile(resolve(importPath), 'utf8')
+  const trimmed = text.trim()
+  const map = new Map<string, unknown>()
+  if (trimmed === '') return map
+
+  const readKey = (item: Record<string, unknown>): string | null =>
+    typeof item.caseId === 'string'
+      ? item.caseId
+      : typeof item.id === 'string'
+        ? item.id
+        : typeof item.place === 'string'
+          ? item.place
+          : null
+
+  let parsedSingle: unknown
+  let isSingleJson = false
+  if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+    try {
+      parsedSingle = JSON.parse(trimmed)
+      isSingleJson = true
+    } catch {
+      isSingleJson = false
     }
   }
 
-  return { city: locality ?? postalTown, countryCode }
-}
-
-function parseMapboxResponse(body: unknown): LookupResult {
-  if (!isRecord(body) || !Array.isArray(body.features)) {
-    return { city: null, countryCode: null, error: 'Unexpected JSON shape' }
+  if (isSingleJson) {
+    if (Array.isArray(parsedSingle)) {
+      for (const item of parsedSingle) {
+        if (!isRecord(item)) continue
+        const key = readKey(item)
+        if (key !== null) map.set(key, item)
+      }
+      return map
+    }
+    if (isRecord(parsedSingle)) {
+      const singleKey = readKey(parsedSingle)
+      if (singleKey !== null) {
+        map.set(singleKey, parsedSingle)
+        return map
+      }
+      for (const [key, value] of Object.entries(parsedSingle)) {
+        map.set(key, value)
+      }
+      return map
+    }
   }
-  const first = body.features[0]
-  if (!isRecord(first) || !isRecord(first.properties)) {
-    return { city: null, countryCode: null }
-  }
-  const props = first.properties
-  const context = isRecord(props.context) ? props.context : null
-  const place =
-    context !== null && isRecord(context.place) ? context.place : null
-  const country =
-    context !== null && isRecord(context.country) ? context.country : null
-  const featureType = asNonEmptyString(props.feature_type)
 
-  const city =
-    (place !== null ? asNonEmptyString(place.name) : null) ??
-    (featureType === 'place' ? asNonEmptyString(props.name) : null)
-  const countryCodeFromContext =
-    country !== null ? asCountryCode(country.country_code) : null
-  const countryCode =
-    countryCodeFromContext ??
-    (featureType === 'country' ? asCountryCode(props.country_code) : null)
-
-  const note =
-    city === null && featureType !== null
-      ? `feature_type: ${featureType}`
-      : undefined
-  return { city, countryCode, ...(note !== undefined ? { note } : {}) }
-}
-
-function parseGeoapifyResponse(body: unknown): LookupResult {
-  if (!isRecord(body) || !Array.isArray(body.features)) {
-    return { city: null, countryCode: null, error: 'Unexpected JSON shape' }
+  for (const line of trimmed.split('\n')) {
+    const clean = line.trim()
+    if (clean === '') continue
+    const item: unknown = JSON.parse(clean)
+    if (!isRecord(item)) continue
+    const key = readKey(item)
+    if (key !== null) map.set(key, item)
   }
-  const first = body.features[0]
-  if (!isRecord(first) || !isRecord(first.properties)) {
-    return { city: null, countryCode: null }
-  }
-  const props = first.properties
-  const city =
-    asNonEmptyString(props.city) ??
-    asNonEmptyString(props.town) ??
-    asNonEmptyString(props.village) ??
-    asNonEmptyString(props.municipality) ??
-    null
-  const countryCode = asCountryCode(props.country_code)
-  const resultType = asNonEmptyString(props.result_type)
-  const note =
-    city === null && resultType !== null
-      ? `result_type: ${resultType}`
-      : undefined
-  return { city, countryCode, ...(note !== undefined ? { note } : {}) }
+
+  return map
 }
 
 export function createProviderRegistry(
   options: ProviderRegistryOptions
 ): readonly ProviderDefinition[] {
   const userAgent = options.userAgent ?? BENCHMARK_USER_AGENT
-  const ondeBaseUrl = options.ondeBaseUrl ?? 'https://api.onde.earth'
+  const ondeBaseUrl = trimNonEmpty(options.ondeBaseUrl) ?? 'https://api.onde.earth'
+  const nominatimBaseUrl =
+    trimNonEmpty(options.nominatimBaseUrl) ??
+    'https://nominatim.openstreetmap.org'
+  const photonBaseUrl =
+    trimNonEmpty(options.photonBaseUrl) ?? 'https://photon.komoot.io'
 
-  let placesPromise: Promise<readonly GeoNamesPlace[]> | undefined
-  const loadPlaces = () => {
-    placesPromise ??= loadGeoNamesPlaces(options.cacheDir, userAgent)
-    return placesPromise
+  const isLocalNominatim =
+    nominatimBaseUrl !== 'https://nominatim.openstreetmap.org'
+  const isLocalPhoton = photonBaseUrl !== 'https://photon.komoot.io'
+
+  let datasetPromise: Promise<LoadedGeoNamesDataset> | undefined
+  const loadDataset = () => {
+    datasetPromise ??= loadGeoNamesDataset({
+      cacheDir: options.cacheDir,
+      userAgent,
+      pinnedFile: trimNonEmpty(options.geonamesFile)
+    })
+    return datasetPromise
   }
 
+  let countryPolygonsPromise: Promise<readonly NamedPolygonFeature[]> | undefined
+  const countryPolygonsPath = trimNonEmpty(options.countryPolygonsFile)
+  const loadCountryPolygons =
+    countryPolygonsPath !== undefined
+      ? () => {
+          countryPolygonsPromise ??= loadPolygonFeatures(countryPolygonsPath)
+          return countryPolygonsPromise
+        }
+      : undefined
+
   const providers: ProviderDefinition[] = [
-    ...makeGeoNamesProviders(loadPlaces),
+    ...makeGeoNamesProviders(loadDataset, loadCountryPolygons),
     {
-      id: 'nominatim',
-      label: 'OSM Nominatim (zoom=10)',
-      kind: 'boundary',
-      delayMs: NOMINATIM_DELAY_MS,
+      capabilities: {
+        id: 'nominatim',
+        label: isLocalNominatim
+          ? 'OSM Nominatim (self-hosted)'
+          : 'OSM Nominatim (public, zoom=10)',
+        kind: isLocalNominatim ? 'self_hosted' : 'hosted',
+        deploymentScale: isLocalNominatim ? 'batch_capable' : 'small_sample_only',
+        configVersion: '2.0.0',
+        supportedTasks: FULL_GEOCODER_TASKS,
+        algorithmNote:
+          'Closest suitable OSM object at requested zoom level (not strict polygon containment).'
+      },
+      delayMs: isLocalNominatim ? 0 : NOMINATIM_DELAY_MS,
       lookup: async (lat, lon) => {
-        const url = new URL('https://nominatim.openstreetmap.org/reverse')
+        const url = new URL('/reverse', nominatimBaseUrl)
         url.searchParams.set('format', 'jsonv2')
         url.searchParams.set('zoom', '10')
         url.searchParams.set('accept-language', 'en')
         url.searchParams.set('lat', String(lat))
         url.searchParams.set('lon', String(lon))
-        const body = await fetchJson(url.toString(), {
+        const { body, latencyMs } = await fetchJsonTimed(url.toString(), {
           'User-Agent': userAgent,
           Accept: 'application/json'
         })
-        return parseOsmAddressResponse(body)
+        return attachLatency(
+          normalizeOsmResponse(body, { latitude: lat, longitude: lon }),
+          latencyMs
+        )
       }
     },
     {
-      id: 'photon',
-      label: 'Photon (properties.city)',
-      kind: 'boundary',
-      delayMs: PUBLIC_API_DELAY_MS,
+      capabilities: {
+        id: 'photon',
+        label: isLocalPhoton ? 'Photon (self-hosted)' : 'Photon (public)',
+        kind: isLocalPhoton ? 'self_hosted' : 'hosted',
+        deploymentScale: isLocalPhoton ? 'batch_capable' : 'small_sample_only',
+        configVersion: '2.0.0',
+        supportedTasks: FULL_GEOCODER_TASKS,
+        algorithmNote:
+          'OSM-derived search index returning nearest indexed feature; city features store name in properties.name.'
+      },
+      delayMs: isLocalPhoton ? 0 : PUBLIC_API_DELAY_MS,
       lookup: async (lat, lon) => {
-        const url = new URL('https://photon.komoot.io/reverse')
+        const url = new URL('/reverse', photonBaseUrl)
         url.searchParams.set('lang', 'en')
         url.searchParams.set('lat', String(lat))
         url.searchParams.set('lon', String(lon))
-        const body = await fetchJson(url.toString(), {
+        const { body, latencyMs } = await fetchJsonTimed(url.toString(), {
           'User-Agent': userAgent,
           Accept: 'application/json'
         })
-        return parsePhotonResponse(body)
+        return attachLatency(
+          normalizePhotonResponse(body, { latitude: lat, longitude: lon }),
+          latencyMs
+        )
       }
     },
     {
-      id: 'bigdatacloud',
-      label: 'BigDataCloud (free city API)',
-      kind: 'boundary',
+      capabilities: {
+        id: 'bigdatacloud',
+        label: 'BigDataCloud (free client endpoint)',
+        kind: 'hosted',
+        deploymentScale: 'small_sample_only',
+        configVersion: '2.0.0',
+        supportedTasks: ADMIN_AND_CITY_TASKS,
+        algorithmNote:
+          'Client-side administrative locality lookup intended for current device location; collapses some adjacent municipalities into metro city.'
+      },
       delayMs: PUBLIC_API_DELAY_MS,
       lookup: async (lat, lon) => {
         const url = new URL(
@@ -385,32 +446,127 @@ export function createProviderRegistry(
         url.searchParams.set('localityLanguage', 'en')
         url.searchParams.set('latitude', String(lat))
         url.searchParams.set('longitude', String(lon))
-        const body = await fetchJson(url.toString(), {
+        const { body, latencyMs } = await fetchJsonTimed(url.toString(), {
           'User-Agent': userAgent,
           Accept: 'application/json'
         })
-        return parseBigDataCloudResponse(body)
+        return attachLatency(
+          normalizeBigDataCloudResponse(body, { latitude: lat, longitude: lon }),
+          latencyMs
+        )
       }
     }
   ]
 
+  const polygonsFile = trimNonEmpty(options.polygonsFile)
+  if (polygonsFile !== undefined) {
+    let loadedPolygons: Promise<readonly NamedPolygonFeature[]> | undefined
+    const getPolygons = () => {
+      loadedPolygons ??= loadPolygonFeatures(polygonsFile)
+      return loadedPolygons
+    }
+    providers.push({
+      capabilities: {
+        id: 'local-polygons',
+        label: 'Local GeoJSON Polygon Containment',
+        kind: 'offline',
+        deploymentScale: 'local',
+        configVersion: '2.0.0',
+        supportedTasks: CITY_ONLY_TASKS,
+        algorithmNote:
+          'Exact point-in-polygon containment against user-supplied GeoJSON boundaries.'
+      },
+      delayMs: 0,
+      lookup: async (lat, lon) => {
+        const features = await getPolygons()
+        const matched = features.find((feature) =>
+          pointInGeometry(lon, lat, feature.geometry, feature.bbox)
+        )
+        if (matched === undefined) {
+          return {
+            status: 'empty',
+            countryCode: null,
+            municipality: null,
+            locality: null
+          }
+        }
+        return {
+          status: 'ok',
+          countryCode: matched.countryCode ?? null,
+          municipality: matched.name,
+          locality: matched.name,
+          featureType: 'polygon',
+          providerFeatureId: matched.id
+        }
+      }
+    })
+  }
+
+  const importFile = trimNonEmpty(options.importFile)
+  if (importFile !== undefined) {
+    let loadedImports: Promise<ReadonlyMap<string, unknown>> | undefined
+    const getImports = () => {
+      loadedImports ??= loadImportedMap(importFile)
+      return loadedImports
+    }
+    providers.push({
+      capabilities: {
+        id: 'imported',
+        label: trimNonEmpty(options.importLabel) ?? `Imported (${importFile})`,
+        kind: 'imported',
+        deploymentScale: 'local',
+        configVersion: '2.0.0',
+        supportedTasks: FULL_GEOCODER_TASKS,
+        algorithmNote:
+          'User-imported results from PostGIS, a local geocoder, or pre-captured responses.'
+      },
+      delayMs: 0,
+      lookup: async (lat, lon, caseId) => {
+        const records = await getImports()
+        if (caseId === undefined || !records.has(caseId)) {
+          return {
+            status: 'unavailable',
+            countryCode: null,
+            municipality: null,
+            locality: null,
+            error: `No imported record for case "${caseId ?? 'unknown'}"`
+          }
+        }
+        return normalizeImportedRecord(records.get(caseId), {
+          latitude: lat,
+          longitude: lon
+        })
+      }
+    })
+  }
+
   const ondeApiKey = trimNonEmpty(options.ondeApiKey)
   if (ondeApiKey !== undefined) {
     providers.push({
-      id: 'onde',
-      label: 'Onde City API',
-      kind: 'boundary',
+      capabilities: {
+        id: 'onde',
+        label: 'Onde City API',
+        kind: 'hosted',
+        deploymentScale: 'batch_capable',
+        configVersion: '2.0.0',
+        supportedTasks: CITY_ONLY_TASKS,
+        algorithmNote:
+          'City-level reverse lookup; does not support postal code, street, or address tasks.'
+      },
       delayMs: PAID_API_DELAY_MS,
       lookup: async (lat, lon) => {
         const url = new URL('/v1/cities/reverse', ondeBaseUrl)
         url.searchParams.set('latitude', String(lat))
         url.searchParams.set('longitude', String(lon))
-        const body = await fetchJson(url.toString(), {
+        const { body, latencyMs } = await fetchJsonTimed(url.toString(), {
           Authorization: `Bearer ${ondeApiKey}`,
           'User-Agent': userAgent,
           Accept: 'application/json'
         })
-        return parseOndeResponse(body)
+        return attachLatency(
+          normalizeOndeResponse(body, { latitude: lat, longitude: lon }),
+          latencyMs
+        )
       }
     })
   }
@@ -418,20 +574,29 @@ export function createProviderRegistry(
   const googleMapsApiKey = trimNonEmpty(options.googleMapsApiKey)
   if (googleMapsApiKey !== undefined) {
     providers.push({
-      id: 'google',
-      label: 'Google Maps Geocoding',
-      kind: 'boundary',
+      capabilities: {
+        id: 'google',
+        label: 'Google Maps Geocoding',
+        kind: 'hosted',
+        deploymentScale: 'batch_capable',
+        configVersion: '2.0.0',
+        supportedTasks: FULL_GEOCODER_TASKS,
+        algorithmNote: 'Google Maps Geocoding API reverse lookup.'
+      },
       delayMs: PAID_API_DELAY_MS,
       lookup: async (lat, lon) => {
         const url = new URL('https://maps.googleapis.com/maps/api/geocode/json')
         url.searchParams.set('latlng', `${lat},${lon}`)
         url.searchParams.set('language', 'en')
         url.searchParams.set('key', googleMapsApiKey)
-        const body = await fetchJson(url.toString(), {
+        const { body, latencyMs } = await fetchJsonTimed(url.toString(), {
           'User-Agent': userAgent,
           Accept: 'application/json'
         })
-        return parseGoogleResponse(body)
+        return attachLatency(
+          normalizeGoogleResponse(body, { latitude: lat, longitude: lon }),
+          latencyMs
+        )
       }
     })
   }
@@ -439,22 +604,31 @@ export function createProviderRegistry(
   const mapboxAccessToken = trimNonEmpty(options.mapboxAccessToken)
   if (mapboxAccessToken !== undefined) {
     providers.push({
-      id: 'mapbox',
-      label: 'Mapbox Geocoding v6',
-      kind: 'boundary',
+      capabilities: {
+        id: 'mapbox',
+        label: 'Mapbox Geocoding v6',
+        kind: 'hosted',
+        deploymentScale: 'batch_capable',
+        configVersion: '2.0.0',
+        supportedTasks: FULL_GEOCODER_TASKS,
+        algorithmNote:
+          'Mapbox Geocoding v6 reverse endpoint (omits limit when types is unset per API constraints).'
+      },
       delayMs: PAID_API_DELAY_MS,
       lookup: async (lat, lon) => {
         const url = new URL('https://api.mapbox.com/search/geocode/v6/reverse')
         url.searchParams.set('longitude', String(lon))
         url.searchParams.set('latitude', String(lat))
         url.searchParams.set('language', 'en')
-        url.searchParams.set('limit', '1')
         url.searchParams.set('access_token', mapboxAccessToken)
-        const body = await fetchJson(url.toString(), {
+        const { body, latencyMs } = await fetchJsonTimed(url.toString(), {
           'User-Agent': userAgent,
           Accept: 'application/json'
         })
-        return parseMapboxResponse(body)
+        return attachLatency(
+          normalizeMapboxResponse(body, { latitude: lat, longitude: lon }),
+          latencyMs
+        )
       }
     })
   }
@@ -462,9 +636,15 @@ export function createProviderRegistry(
   const geoapifyApiKey = trimNonEmpty(options.geoapifyApiKey)
   if (geoapifyApiKey !== undefined) {
     providers.push({
-      id: 'geoapify',
-      label: 'Geoapify Reverse Geocoding',
-      kind: 'boundary',
+      capabilities: {
+        id: 'geoapify',
+        label: 'Geoapify Reverse Geocoding',
+        kind: 'hosted',
+        deploymentScale: 'batch_capable',
+        configVersion: '2.0.0',
+        supportedTasks: FULL_GEOCODER_TASKS,
+        algorithmNote: 'Geoapify GeoJSON reverse geocoding endpoint.'
+      },
       delayMs: PAID_API_DELAY_MS,
       lookup: async (lat, lon) => {
         const url = new URL('https://api.geoapify.com/v1/geocode/reverse')
@@ -474,11 +654,14 @@ export function createProviderRegistry(
         url.searchParams.set('format', 'geojson')
         url.searchParams.set('limit', '1')
         url.searchParams.set('apiKey', geoapifyApiKey)
-        const body = await fetchJson(url.toString(), {
+        const { body, latencyMs } = await fetchJsonTimed(url.toString(), {
           'User-Agent': userAgent,
           Accept: 'application/json'
         })
-        return parseGeoapifyResponse(body)
+        return attachLatency(
+          normalizeGeoapifyResponse(body, { latitude: lat, longitude: lon }),
+          latencyMs
+        )
       }
     })
   }
@@ -486,9 +669,15 @@ export function createProviderRegistry(
   const locationIqApiKey = trimNonEmpty(options.locationIqApiKey)
   if (locationIqApiKey !== undefined) {
     providers.push({
-      id: 'locationiq',
-      label: 'LocationIQ (zoom=10)',
-      kind: 'boundary',
+      capabilities: {
+        id: 'locationiq',
+        label: 'LocationIQ (zoom=10)',
+        kind: 'hosted',
+        deploymentScale: 'batch_capable',
+        configVersion: '2.0.0',
+        supportedTasks: FULL_GEOCODER_TASKS,
+        algorithmNote: 'Hosted Nominatim-compatible reverse endpoint.'
+      },
       delayMs: LOCATIONIQ_DELAY_MS,
       lookup: async (lat, lon) => {
         const url = new URL('https://us1.locationiq.com/v1/reverse')
@@ -499,6 +688,7 @@ export function createProviderRegistry(
         url.searchParams.set('zoom', '10')
         url.searchParams.set('accept-language', 'en')
         url.searchParams.set('addressdetails', '1')
+        const started = performance.now()
         const response = await fetch(url.toString(), {
           headers: {
             'User-Agent': userAgent,
@@ -506,17 +696,94 @@ export function createProviderRegistry(
           },
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
         })
+        const latencyMs = Math.round(performance.now() - started)
         if (response.status === 404) {
           const body: unknown = await response.json().catch(() => null)
-          if (isRecord(body) && typeof body.error === 'string') {
-            return { city: null, countryCode: null, note: body.error }
+          if (
+            isRecord(body) &&
+            typeof body.error === 'string' &&
+            body.error.trim().toLowerCase() === 'unable to geocode'
+          ) {
+            return attachLatency(
+              normalizeOsmResponse(body, { latitude: lat, longitude: lon }),
+              latencyMs
+            )
           }
           throw new Error(`HTTP ${response.status} ${response.statusText}`.trim())
         }
         if (!response.ok) {
           throw new Error(`HTTP ${response.status} ${response.statusText}`.trim())
         }
-        return parseOsmAddressResponse(await response.json())
+        return attachLatency(
+          normalizeOsmResponse(await response.json(), {
+            latitude: lat,
+            longitude: lon
+          }),
+          latencyMs
+        )
+      }
+    })
+  }
+
+  const hereApiKey = trimNonEmpty(options.hereApiKey)
+  if (hereApiKey !== undefined) {
+    providers.push({
+      capabilities: {
+        id: 'here',
+        label: 'HERE Revgeocode v1',
+        kind: 'hosted',
+        deploymentScale: 'batch_capable',
+        configVersion: '2.0.0',
+        supportedTasks: FULL_GEOCODER_TASKS,
+        algorithmNote: 'HERE Geocoding & Search v7 revgeocode endpoint.'
+      },
+      delayMs: PAID_API_DELAY_MS,
+      lookup: async (lat, lon) => {
+        const url = new URL('https://revgeocode.search.hereapi.com/v1/revgeocode')
+        url.searchParams.set('at', `${lat},${lon}`)
+        url.searchParams.set('lang', 'en-US')
+        url.searchParams.set('limit', '1')
+        url.searchParams.set('apiKey', hereApiKey)
+        const { body, latencyMs } = await fetchJsonTimed(url.toString(), {
+          'User-Agent': userAgent,
+          Accept: 'application/json'
+        })
+        return attachLatency(
+          normalizeHereResponse(body, { latitude: lat, longitude: lon }),
+          latencyMs
+        )
+      }
+    })
+  }
+
+  const openCageApiKey = trimNonEmpty(options.openCageApiKey)
+  if (openCageApiKey !== undefined) {
+    providers.push({
+      capabilities: {
+        id: 'opencage',
+        label: 'OpenCage Geocoder',
+        kind: 'hosted',
+        deploymentScale: 'batch_capable',
+        configVersion: '2.0.0',
+        supportedTasks: FULL_GEOCODER_TASKS,
+        algorithmNote: 'OpenCage reverse geocoding endpoint over open datasets.'
+      },
+      delayMs: PAID_API_DELAY_MS,
+      lookup: async (lat, lon) => {
+        const url = new URL('https://api.opencagedata.com/geocode/v1/json')
+        url.searchParams.set('q', `${lat}+${lon}`)
+        url.searchParams.set('language', 'en')
+        url.searchParams.set('no_annotations', '1')
+        url.searchParams.set('limit', '1')
+        url.searchParams.set('key', openCageApiKey)
+        const { body, latencyMs } = await fetchJsonTimed(url.toString(), {
+          'User-Agent': userAgent,
+          Accept: 'application/json'
+        })
+        return attachLatency(
+          normalizeOpenCageResponse(body, { latitude: lat, longitude: lon }),
+          latencyMs
+        )
       }
     })
   }
