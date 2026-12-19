@@ -218,6 +218,9 @@ async function executeProvider(
   provider: ProviderDefinition,
   cases: readonly BenchmarkCase[]
 ): Promise<ProviderRunArchive> {
+  if (provider.prepare !== undefined) {
+    await provider.prepare()
+  }
   const records: ProviderExecutionRecord[] = []
   for (let index = 0; index < cases.length; index++) {
     const item = cases[index]

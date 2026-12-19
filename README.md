@@ -167,6 +167,8 @@ bun run src/cli.ts run \
   --providers imported
 ```
 
+PostGIS exports must serialize 64-bit `bigint` identifiers outside JavaScript's safe integer range (`-9007199254740991` to `9007199254740991`) and postal codes with leading zeros (such as `02138`) as JSON strings. The runner rejects unsafe numeric identifiers and duplicate case keys, and it does not guess missing leading zeros.
+
 Run hosted or self-hosted providers by setting environment variables (`NOMINATIM_BASE_URL`, `PHOTON_BASE_URL`, `GOOGLE_MAPS_API_KEY`, `MAPBOX_ACCESS_TOKEN`, `GEOAPIFY_API_KEY`, `LOCATIONIQ_API_KEY`, `ONDE_API_KEY`). Use `nominatim` / `locationiq` (`zoom=10`) for city suites and `nominatim-address` / `locationiq-address` (`zoom=18`) for street and address suites.
 
 Note: The runner blocks runs above 30 cases against public `nominatim.openstreetmap.org`, `photon.komoot.io`, and `api.bigdatacloud.net` unless you configure a self-hosted base URL or pass `--allow-public-bulk`.

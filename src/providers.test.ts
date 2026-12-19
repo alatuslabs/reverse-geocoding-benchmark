@@ -893,6 +893,7 @@ describe('provider request construction and structured normalization', () => {
 
     const stringRecords: Record<string, unknown>[] = []
     const numericRecords: Record<string, unknown>[] = []
+    const bareNumericPostalRecords: Record<string, unknown>[] = []
     const numericKeyedRecords: Record<string, unknown>[] = []
 
     for (const [index, item] of zeroMeterCases.entries()) {
@@ -906,12 +907,22 @@ describe('provider request construction and structured normalization', () => {
           `Expected integer house number for ${item.id}, got "${candidate.houseNumber}"`
         )
       }
+      const expectedPostal = item.expected.postalCode
+      if (expectedPostal === undefined) {
+        throw new Error(`Expected postal code for ${item.id}`)
+      }
+      const bareNumericPostal = Number(expectedPostal)
+      if (!Number.isSafeInteger(bareNumericPostal)) {
+        throw new Error(
+          `Expected integer postal code for ${item.id}, got "${expectedPostal}"`
+        )
+      }
 
       stringRecords.push({
         caseId: item.id,
         countryCode: item.expected.countryCode,
         municipality: item.expected.municipality,
-        postalCode: item.expected.postalCode,
+        postalCode: expectedPostal,
         street: candidate.street,
         houseNumber: candidate.houseNumber,
         providerFeatureId: String(index + 1)
@@ -920,7 +931,16 @@ describe('provider request construction and structured normalization', () => {
         caseId: item.id,
         countryCode: item.expected.countryCode,
         municipality: item.expected.municipality,
-        postalCode: 90401,
+        postalCode: expectedPostal,
+        street: candidate.street,
+        houseNumber: numericHouse,
+        providerFeatureId: index + 1
+      })
+      bareNumericPostalRecords.push({
+        caseId: item.id,
+        countryCode: item.expected.countryCode,
+        municipality: item.expected.municipality,
+        postalCode: bareNumericPostal,
         street: candidate.street,
         houseNumber: numericHouse,
         providerFeatureId: index + 1
@@ -938,9 +958,14 @@ describe('provider request construction and structured normalization', () => {
 
     const stringImportPath = join(dir, 'ma-string.json')
     const numericImportPath = join(dir, 'ma-numeric.json')
+    const bareNumericPostalImportPath = join(dir, 'ma-bare-numeric-postal.json')
     const numericKeyJsonlPath = join(dir, 'ma-numeric-keys.jsonl')
     await writeFile(stringImportPath, JSON.stringify(stringRecords))
     await writeFile(numericImportPath, JSON.stringify(numericRecords))
+    await writeFile(
+      bareNumericPostalImportPath,
+      JSON.stringify(bareNumericPostalRecords)
+    )
     await writeFile(
       numericKeyJsonlPath,
       numericKeyedRecords.map((row) => JSON.stringify(row)).join('\n')
@@ -952,6 +977,13 @@ describe('provider request construction and structured normalization', () => {
     )
     const numericProvider = getProvider(
       createProviderRegistry({ cacheDir: '.cache', importFile: numericImportPath }),
+      'imported'
+    )
+    const bareNumericPostalProvider = getProvider(
+      createProviderRegistry({
+        cacheDir: '.cache',
+        importFile: bareNumericPostalImportPath
+      }),
       'imported'
     )
     const numericKeyProvider = getProvider(
@@ -969,10 +1001,13 @@ describe('provider request construction and structured normalization', () => {
       getProviderExtractionRule('imported', 'imported')
     )
 
-    let stringCorrect = 0
-    let stringAbstentions = 0
-    let numericCorrect = 0
-    let numericAbstentions = 0
+    let stringAddressCorrect = 0
+    let stringAddressAbstentions = 0
+    let numericAddressCorrect = 0
+    let numericAddressAbstentions = 0
+    let numericPostalCorrect = 0
+    let bareNumericPostalCorrect = 0
+    let bareNumericPostalIncorrect = 0
 
     for (const [index, item] of zeroMeterCases.entries()) {
       const expectedHouse = item.expected.validAddresses?.[0]?.houseNumber
@@ -986,25 +1021,86 @@ describe('provider request construction and structured normalization', () => {
         item.longitude,
         item.id
       )
+      const bareNumericPostalRes = await bareNumericPostalProvider.lookup(
+        item.latitude,
+        item.longitude,
+        item.id
+      )
 
       expect(stringRes.status).toBe('ok')
       expect(numericRes.status).toBe('ok')
+      expect(bareNumericPostalRes.status).toBe('ok')
       expect(numericRes.houseNumber).toBe(expectedHouse)
-      expect(numericRes.postalCode).toBe('90401')
+      expect(numericRes.postalCode).toBe(item.expected.postalCode)
       expect(numericRes.providerFeatureId).toBe(String(index + 1))
+      expect(bareNumericPostalRes.postalCode).toBe(
+        String(Number(item.expected.postalCode))
+      )
 
-      const stringScore = scoreCaseForTask(item, stringRes, 'address', true)
-      const numericScore = scoreCaseForTask(item, numericRes, 'address', true)
-      if (stringScore.outcome === 'correct') stringCorrect += 1
-      if (stringScore.outcome === 'abstention') stringAbstentions += 1
-      if (numericScore.outcome === 'correct') numericCorrect += 1
-      if (numericScore.outcome === 'abstention') numericAbstentions += 1
+      const stringAddressScore = scoreCaseForTask(item, stringRes, 'address', true)
+      const numericAddressScore = scoreCaseForTask(item, numericRes, 'address', true)
+      const numericPostalScore = scoreCaseForTask(
+        item,
+        numericRes,
+        'postal_code',
+        true
+      )
+      const bareNumericPostalScore = scoreCaseForTask(
+        item,
+        bareNumericPostalRes,
+        'postal_code',
+        true
+      )
+      if (stringAddressScore.outcome === 'correct') stringAddressCorrect += 1
+      if (stringAddressScore.outcome === 'abstention') {
+        stringAddressAbstentions += 1
+      }
+      if (numericAddressScore.outcome === 'correct') numericAddressCorrect += 1
+      if (numericAddressScore.outcome === 'abstention') {
+        numericAddressAbstentions += 1
+      }
+      if (numericPostalScore.outcome === 'correct') numericPostalCorrect += 1
+      if (bareNumericPostalScore.outcome === 'correct') {
+        bareNumericPostalCorrect += 1
+      }
+      if (bareNumericPostalScore.outcome === 'incorrect') {
+        bareNumericPostalIncorrect += 1
+      }
     }
 
-    expect(stringCorrect).toBe(12)
-    expect(stringAbstentions).toBe(0)
-    expect(numericCorrect).toBe(12)
-    expect(numericAbstentions).toBe(0)
+    expect(stringAddressCorrect).toBe(12)
+    expect(stringAddressAbstentions).toBe(0)
+    expect(numericAddressCorrect).toBe(12)
+    expect(numericAddressAbstentions).toBe(0)
+    expect(numericPostalCorrect).toBe(12)
+    expect(bareNumericPostalCorrect).toBe(0)
+    expect(bareNumericPostalIncorrect).toBe(12)
+
+    const nonLeadingZeroPostalCase: BenchmarkCase = {
+      id: 'santa_monica_postal',
+      latitude: 34.0195,
+      longitude: -118.4912,
+      category: 'address_entrance',
+      collection: 'adversarial',
+      expected: {
+        countryCode: 'US',
+        municipality: 'Santa Monica',
+        postalCode: '90401'
+      },
+      reference: { source: 'test' },
+      notes: ''
+    }
+    const nonLeadingZeroRes = normalizeImportedRecord({
+      countryCode: 'US',
+      municipality: 'Santa Monica',
+      postalCode: 90401
+    })
+    expect(nonLeadingZeroRes.status).toBe('ok')
+    expect(nonLeadingZeroRes.postalCode).toBe('90401')
+    expect(
+      scoreCaseForTask(nonLeadingZeroPostalCase, nonLeadingZeroRes, 'postal_code', true)
+        .outcome
+    ).toBe('correct')
 
     const firstCase = zeroMeterCases[0]
     if (firstCase === undefined) {
@@ -1019,6 +1115,221 @@ describe('provider request construction and structured normalization', () => {
     expect(firstNumericKeyRes.houseNumber).toBe('181')
     expect(firstNumericKeyRes.postalCode).toBe('90401')
     expect(firstNumericKeyRes.providerFeatureId).toBe('3627289')
+  })
+
+  test('rejects unsafe 64-bit numeric identifiers and duplicate normalized keys on imported files', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'rgb-imported-id-safety-'))
+    TEMP_DIRS.push(dir)
+
+    const largeIdCases: readonly BenchmarkCase[] = [
+      {
+        id: '9007199254740992',
+        latitude: 42.3736,
+        longitude: -71.1097,
+        category: 'municipality',
+        collection: 'adversarial',
+        expected: {
+          countryCode: 'US',
+          municipality: 'Cambridge'
+        },
+        reference: { source: 'test' },
+        notes: ''
+      },
+      {
+        id: '9007199254740993',
+        latitude: 42.3876,
+        longitude: -71.0995,
+        category: 'municipality',
+        collection: 'adversarial',
+        expected: {
+          countryCode: 'US',
+          municipality: 'Somerville'
+        },
+        reference: { source: 'test' },
+        notes: ''
+      }
+    ]
+
+    const stringIdsPath = join(dir, 'large-ids-string.jsonl')
+    await writeFile(
+      stringIdsPath,
+      [
+        '{"caseId":"9007199254740992","municipality":"Cambridge","countryCode":"US"}',
+        '{"caseId":"9007199254740993","municipality":"Somerville","countryCode":"US"}'
+      ].join('\n')
+    )
+    const stringIdsProvider = getProvider(
+      createProviderRegistry({ cacheDir: '.cache', importFile: stringIdsPath }),
+      'imported'
+    )
+    await stringIdsProvider.prepare?.()
+    let stringCorrect = 0
+    for (const item of largeIdCases) {
+      const res = await stringIdsProvider.lookup(
+        item.latitude,
+        item.longitude,
+        item.id
+      )
+      expect(res.status).toBe('ok')
+      if (scoreCaseForTask(item, res, 'municipality', true).outcome === 'correct') {
+        stringCorrect += 1
+      }
+    }
+    expect(stringCorrect).toBe(2)
+
+    const numericForwardJsonPath = join(dir, 'large-ids-forward.json')
+    const numericReverseJsonPath = join(dir, 'large-ids-reverse.json')
+    const numericForwardJsonlPath = join(dir, 'large-ids-forward.jsonl')
+    const numericReverseJsonlPath = join(dir, 'large-ids-reverse.jsonl')
+    const recA =
+      '{"caseId":9007199254740992,"municipality":"Cambridge","countryCode":"US"}'
+    const recB =
+      '{"caseId":9007199254740993,"municipality":"Somerville","countryCode":"US"}'
+
+    await writeFile(numericForwardJsonPath, `[${recA},${recB}]`)
+    await writeFile(numericReverseJsonPath, `[${recB},${recA}]`)
+    await writeFile(numericForwardJsonlPath, `${recA}\n${recB}\n`)
+    await writeFile(numericReverseJsonlPath, `${recB}\n${recA}\n`)
+
+    for (const invalidPath of [
+      numericForwardJsonPath,
+      numericReverseJsonPath,
+      numericForwardJsonlPath,
+      numericReverseJsonlPath
+    ]) {
+      const provider = getProvider(
+        createProviderRegistry({ cacheDir: '.cache', importFile: invalidPath }),
+        'imported'
+      )
+      await expect(provider.prepare?.()).rejects.toThrow(
+        'Unsafe numeric imported identifier'
+      )
+      await expect(
+        provider.lookup(42.3736, -71.1097, '9007199254740992')
+      ).rejects.toThrow('Unsafe numeric imported identifier')
+    }
+
+    const cliSuiteManifestPath = join(dir, 'suite.json')
+    const cliSuiteCasesPath = join(dir, 'cases.csv')
+    await writeFile(
+      cliSuiteManifestPath,
+      JSON.stringify({
+        id: 'large-id-regression',
+        version: '1.0.0',
+        title: 'Large ID regression',
+        description: 'Two-case suite for 64-bit numeric ID rejection.',
+        collection: 'adversarial',
+        geography: 'us-ma',
+        tasks: ['country', 'municipality'],
+        defaultScoringProfile: 'authoritative',
+        casesFile: 'cases.csv',
+        casesFormat: 'v2-csv',
+        referenceSources: ['test']
+      })
+    )
+    await writeFile(
+      cliSuiteCasesPath,
+      [
+        'id,latitude,longitude,category,collection,expected_country,expected_municipality,reference_source',
+        '9007199254740992,42.3736,-71.1097,municipality,adversarial,US,Cambridge,test',
+        '9007199254740993,42.3876,-71.0995,municipality,adversarial,US,Somerville,test'
+      ].join('\n')
+    )
+
+    const cliProc = Bun.spawnSync(
+      [
+        process.execPath,
+        resolve(import.meta.dir, 'cli.ts'),
+        'run',
+        '--suite',
+        cliSuiteManifestPath,
+        '--providers',
+        'imported',
+        '--import',
+        numericForwardJsonlPath,
+        '--format',
+        'json'
+      ],
+      { stdout: 'pipe', stderr: 'pipe' }
+    )
+    const cliStdout = cliProc.stdout.toString()
+    const cliStderr = cliProc.stderr.toString()
+    expect(cliProc.exitCode).not.toBe(0)
+    expect(cliStderr).toContain('Unsafe numeric imported identifier')
+    expect(cliStdout).not.toContain('unavailable')
+
+    const duplicateCases: readonly {
+      readonly filename: string
+      readonly content: string
+      readonly expectedError: string
+    }[] = [
+      {
+        filename: 'dup-num-string-array.json',
+        content:
+          '[{"caseId":42,"municipality":"Cambridge","countryCode":"US"},{"caseId":"42","municipality":"Somerville","countryCode":"US"}]',
+        expectedError: 'Duplicate imported case identifier "42"'
+      },
+      {
+        filename: 'dup-num-string.jsonl',
+        content: [
+          '{"caseId":42,"municipality":"Cambridge","countryCode":"US"}',
+          '{"caseId":"42","municipality":"Somerville","countryCode":"US"}'
+        ].join('\n'),
+        expectedError: 'Duplicate imported case identifier "42"'
+      },
+      {
+        filename: 'dup-padded.json',
+        content:
+          '[{"caseId":"case_1","municipality":"Cambridge","countryCode":"US"},{"caseId":" case_1 ","municipality":"Somerville","countryCode":"US"}]',
+        expectedError: 'Duplicate imported case identifier "case_1"'
+      },
+      {
+        filename: 'dup-raw-object-keys.json',
+        content:
+          '{"case_1":{"municipality":"Cambridge","countryCode":"US"},"case_1":{"municipality":"Somerville","countryCode":"US"}}',
+        expectedError: 'Duplicate JSON property key "case_1" in imported results'
+      },
+      {
+        filename: 'non-integer-token.json',
+        content:
+          '[{"caseId":12.0,"municipality":"Cambridge","countryCode":"US"}]',
+        expectedError: 'Unsafe numeric imported identifier'
+      },
+      {
+        filename: 'scientific-token.json',
+        content:
+          '[{"caseId":1e5,"municipality":"Cambridge","countryCode":"US"}]',
+        expectedError: 'Unsafe numeric imported identifier'
+      }
+    ]
+
+    for (const dup of duplicateCases) {
+      const filePath = join(dir, dup.filename)
+      await writeFile(filePath, dup.content)
+      const provider = getProvider(
+        createProviderRegistry({ cacheDir: '.cache', importFile: filePath }),
+        'imported'
+      )
+      await expect(provider.prepare?.()).rejects.toThrow(dup.expectedError)
+    }
+
+    const safeMaxPath = join(dir, 'safe-max-integer.json')
+    await writeFile(
+      safeMaxPath,
+      '[{"caseId":9007199254740991,"municipality":"Cambridge","countryCode":"US"}]'
+    )
+    const safeMaxProvider = getProvider(
+      createProviderRegistry({ cacheDir: '.cache', importFile: safeMaxPath }),
+      'imported'
+    )
+    await safeMaxProvider.prepare?.()
+    const safeMaxRes = await safeMaxProvider.lookup(
+      42.3736,
+      -71.1097,
+      String(Number.MAX_SAFE_INTEGER)
+    )
+    expect(safeMaxRes.status).toBe('ok')
+    expect(safeMaxRes.municipality).toBe('Cambridge')
   })
 
   test('rejects invalid field types and incomplete coordinates on imported records as malformed', () => {
@@ -1038,7 +1349,7 @@ describe('provider request construction and structured normalization', () => {
           countryCode: 'US'
         },
         expectedError:
-          'Imported record field "houseNumber" must be a string or non-negative finite number'
+          'Imported record field "houseNumber" must be a string or non-negative safe integer'
       },
       {
         payload: {
@@ -1048,7 +1359,7 @@ describe('provider request construction and structured normalization', () => {
           countryCode: 'US'
         },
         expectedError:
-          'Imported record field "houseNumber" must be a string or non-negative finite number'
+          'Imported record field "houseNumber" must be a string or non-negative safe integer'
       },
       {
         payload: {
@@ -1059,7 +1370,35 @@ describe('provider request construction and structured normalization', () => {
           countryCode: 'US'
         },
         expectedError:
-          'Imported record field "house_number" must be a string or non-negative finite number'
+          'Imported record field "house_number" must be a string or non-negative safe integer'
+      },
+      {
+        payload: {
+          houseNumber: 9007199254740992,
+          street: 'Main St',
+          municipality: 'Cambridge',
+          countryCode: 'US'
+        },
+        expectedError:
+          'Imported record field "houseNumber" must be a string or non-negative safe integer'
+      },
+      {
+        payload: {
+          providerFeatureId: 9007199254740992,
+          municipality: 'Cambridge',
+          countryCode: 'US'
+        },
+        expectedError:
+          'Imported record field "providerFeatureId" must be a string or safe integer'
+      },
+      {
+        payload: {
+          providerFeatureId: 12.5,
+          municipality: 'Cambridge',
+          countryCode: 'US'
+        },
+        expectedError:
+          'Imported record field "providerFeatureId" must be a string or safe integer'
       },
       {
         payload: {

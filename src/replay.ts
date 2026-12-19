@@ -111,7 +111,7 @@ function parseOptionalString(
   return { ok: true, value: trimmed === '' ? null : trimmed }
 }
 
-function parseOptionalNonNegativeStringOrNumber(
+function parseOptionalNonNegativeStringOrSafeInteger(
   value: unknown,
   fieldName: string
 ): ParsedField<string | null> {
@@ -122,16 +122,16 @@ function parseOptionalNonNegativeStringOrNumber(
     const trimmed = value.trim()
     return { ok: true, value: trimmed === '' ? null : trimmed }
   }
-  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) {
     return { ok: true, value: String(value) }
   }
   return {
     ok: false,
-    error: `Archived response field "${fieldName}" must be a string, non-negative finite number, or null`
+    error: `Archived response field "${fieldName}" must be a string, non-negative safe integer, or null`
   }
 }
 
-function parseOptionalStringOrFiniteNumber(
+function parseOptionalStringOrSafeInteger(
   value: unknown,
   fieldName: string
 ): ParsedField<string | null> {
@@ -142,12 +142,12 @@ function parseOptionalStringOrFiniteNumber(
     const trimmed = value.trim()
     return { ok: true, value: trimmed === '' ? null : trimmed }
   }
-  if (typeof value === 'number' && Number.isFinite(value)) {
+  if (typeof value === 'number' && Number.isSafeInteger(value)) {
     return { ok: true, value: String(value) }
   }
   return {
     ok: false,
-    error: `Archived response field "${fieldName}" must be a string, finite number, or null`
+    error: `Archived response field "${fieldName}" must be a string, safe integer, or null`
   }
 }
 
@@ -296,7 +296,7 @@ function parseV2Response(r: Record<string, unknown>): NormalizedResponse {
   if (!locality.ok) {
     return malformedArchivedResponse(locality.error, latencyMs, r.raw)
   }
-  const postalCode = parseOptionalNonNegativeStringOrNumber(
+  const postalCode = parseOptionalNonNegativeStringOrSafeInteger(
     r.postalCode,
     'postalCode'
   )
@@ -307,7 +307,7 @@ function parseV2Response(r: Record<string, unknown>): NormalizedResponse {
   if (!street.ok) {
     return malformedArchivedResponse(street.error, latencyMs, r.raw)
   }
-  const houseNumber = parseOptionalNonNegativeStringOrNumber(
+  const houseNumber = parseOptionalNonNegativeStringOrSafeInteger(
     r.houseNumber,
     'houseNumber'
   )
@@ -344,7 +344,7 @@ function parseV2Response(r: Record<string, unknown>): NormalizedResponse {
   if (!featureType.ok) {
     return malformedArchivedResponse(featureType.error, latencyMs, r.raw)
   }
-  const providerFeatureId = parseOptionalStringOrFiniteNumber(
+  const providerFeatureId = parseOptionalStringOrSafeInteger(
     r.providerFeatureId,
     'providerFeatureId'
   )
@@ -637,10 +637,28 @@ function parseV2ProviderRuns(
     }
 
     const records: ProviderExecutionRecord[] = []
+    const seenCaseIds = new Set<string>()
     for (const recRaw of item.records) {
       if (!isRecord(recRaw) || !isRecord(recRaw.response)) continue
-      const caseId = asString(recRaw.caseId)
+      let caseId: string | null = null
+      if (typeof recRaw.caseId === 'string') {
+        const trimmed = recRaw.caseId.trim()
+        caseId = trimmed === '' ? null : trimmed
+      } else if (typeof recRaw.caseId === 'number') {
+        if (!Number.isSafeInteger(recRaw.caseId)) {
+          throw new Error(
+            `Unsafe numeric caseId (${recRaw.caseId}) in archived provider "${capabilities.id}": identifiers outside JavaScript safe integer range must be strings`
+          )
+        }
+        caseId = String(recRaw.caseId)
+      }
       if (caseId === null) continue
+      if (seenCaseIds.has(caseId)) {
+        throw new Error(
+          `Duplicate caseId "${caseId}" in archived provider "${capabilities.id}"`
+        )
+      }
+      seenCaseIds.add(caseId)
       records.push({ caseId, response: parseV2Response(recRaw.response) })
     }
 

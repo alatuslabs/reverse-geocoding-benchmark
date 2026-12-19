@@ -986,12 +986,12 @@ function validateOptionalIdentifierKey(
     const trimmed = value.trim()
     return { ok: true, value: trimmed === '' ? null : trimmed }
   }
-  if (typeof value === 'number' && Number.isFinite(value)) {
+  if (typeof value === 'number' && Number.isSafeInteger(value)) {
     return { ok: true, value: String(value) }
   }
   return {
     ok: false,
-    error: `Imported record field "${field}" must be a string or finite number`
+    error: `Imported record field "${field}" must be a string or safe integer`
   }
 }
 
@@ -1007,12 +1007,12 @@ function validateOptionalNonNegativeStringOrNumber(
     const trimmed = value.trim()
     return { ok: true, value: trimmed === '' ? null : trimmed }
   }
-  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) {
     return { ok: true, value: String(value) }
   }
   return {
     ok: false,
-    error: `Imported record field "${field}" must be a string or non-negative finite number`
+    error: `Imported record field "${field}" must be a string or non-negative safe integer`
   }
 }
 
@@ -1613,7 +1613,7 @@ export function normalizeImportedRecord(
 export const CURRENT_EXTRACTION_RULE_VERSION = '2.3.0'
 
 const IMPORTED_EXTRACTION_RULE =
-  'municipality=municipality|city; locality=locality|city; postalCode=postalCode|postal_code (string|number); street=street; houseNumber=houseNumber|house_number (string|number); strict field-type validation'
+  'municipality=municipality|city; locality=locality|city; postalCode=postalCode|postal_code (string, or non-negative safe integer without leading zeros); street=street; houseNumber=houseNumber|house_number (string|non-negative safe integer); strict field-type validation'
 
 export function getProviderExtractionRule(
   providerId: string,

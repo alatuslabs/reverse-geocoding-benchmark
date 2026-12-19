@@ -88,6 +88,7 @@ export const ENV_GATED_PROVIDER_VARS: Readonly<Record<string, string>> = {
 export type ProviderDefinition = {
   readonly capabilities: ProviderCapabilities
   readonly delayMs: number
+  readonly prepare?: () => Promise<void>
   readonly getDatasetMeta?: () => Promise<
     Readonly<Record<string, string | number>> | undefined
   >
@@ -297,6 +298,247 @@ function makeGeoNamesProviders(
   return providers
 }
 
+const IMPORTED_IDENTIFIER_FIELDS = ['caseId', 'id', 'place'] as const
+const IMPORTED_IDENTIFIER_KEY_SET: ReadonlySet<string> = new Set(
+  IMPORTED_IDENTIFIER_FIELDS
+)
+const EXACT_INTEGER_LITERAL_RE = /^-?(?:0|[1-9]\d*)$/
+
+function decodeJsonStringToken(token: string): string {
+  const decoded: unknown = JSON.parse(token)
+  if (typeof decoded !== 'string') {
+    throw new Error('Expected JSON string token')
+  }
+  return decoded
+}
+
+function validateImportedJsonDocument(text: string): void {
+  let index = 0
+  const length = text.length
+
+  const skipWhitespace = (): void => {
+    while (index < length) {
+      const code = text.charCodeAt(index)
+      if (code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d) {
+        index += 1
+      } else {
+        break
+      }
+    }
+  }
+
+  const readStringToken = (): string => {
+    const start = index
+    if (text[index] !== '"') {
+      throw new Error(`Expected JSON string at offset ${index}`)
+    }
+    index += 1
+    while (index < length) {
+      const ch = text[index]
+      if (ch === '\\') {
+        index += 2
+      } else if (ch === '"') {
+        index += 1
+        return text.slice(start, index)
+      } else {
+        index += 1
+      }
+    }
+    throw new Error('Unterminated JSON string')
+  }
+
+  const readNumberToken = (): string => {
+    const start = index
+    while (index < length) {
+      const ch = text[index]
+      if (
+        ch === undefined ||
+        !(
+          (ch >= '0' && ch <= '9') ||
+          ch === '-' ||
+          ch === '+' ||
+          ch === '.' ||
+          ch === 'e' ||
+          ch === 'E'
+        )
+      ) {
+        break
+      }
+      index += 1
+    }
+    return text.slice(start, index)
+  }
+
+  const scanValue = (
+    propertyKey?: string,
+    checkIdentifierNumber = false,
+    isRootValue = false,
+    isRootMapChild = false
+  ): void => {
+    skipWhitespace()
+    const ch = text[index]
+    if (ch === undefined) {
+      throw new Error('Unexpected end of JSON input')
+    }
+    if (ch === '{') {
+      index += 1
+      skipWhitespace()
+      const seenKeys = new Set<string>()
+      if (text[index] === '}') {
+        index += 1
+        return
+      }
+      while (index < length) {
+        skipWhitespace()
+        const key = decodeJsonStringToken(readStringToken())
+        if (seenKeys.has(key)) {
+          throw new Error(
+            `Duplicate JSON property key "${key}" in imported results`
+          )
+        }
+        seenKeys.add(key)
+        skipWhitespace()
+        if (text[index] !== ':') {
+          throw new Error(`Expected ":" after JSON key "${key}"`)
+        }
+        index += 1
+        const isRecordLevelObject = isRootValue || isRootMapChild
+        const childIsRootMapEntry =
+          isRootValue &&
+          key !== 'raw' &&
+          key !== 'returnedCoordinate' &&
+          key !== 'returned_coordinate' &&
+          key !== 'adminHierarchy'
+        scanValue(key, isRecordLevelObject, false, childIsRootMapEntry)
+        skipWhitespace()
+        const next = text[index]
+        if (next === ',') {
+          index += 1
+          continue
+        }
+        if (next === '}') {
+          index += 1
+          return
+        }
+        throw new Error(`Expected "," or "}" in JSON object at offset ${index}`)
+      }
+      throw new Error('Unterminated JSON object')
+    }
+    if (ch === '[') {
+      index += 1
+      skipWhitespace()
+      if (text[index] === ']') {
+        index += 1
+        return
+      }
+      while (index < length) {
+        scanValue(undefined, false, false, isRootValue)
+        skipWhitespace()
+        const next = text[index]
+        if (next === ',') {
+          index += 1
+          continue
+        }
+        if (next === ']') {
+          index += 1
+          return
+        }
+        throw new Error(`Expected "," or "]" in JSON array at offset ${index}`)
+      }
+      throw new Error('Unterminated JSON array')
+    }
+    if (ch === '"') {
+      readStringToken()
+      return
+    }
+    if (ch === '-' || (ch >= '0' && ch <= '9')) {
+      const rawToken = readNumberToken()
+      if (
+        checkIdentifierNumber &&
+        propertyKey !== undefined &&
+        IMPORTED_IDENTIFIER_KEY_SET.has(propertyKey)
+      ) {
+        const parsed = Number(rawToken)
+        if (
+          !EXACT_INTEGER_LITERAL_RE.test(rawToken) ||
+          !Number.isSafeInteger(parsed) ||
+          String(parsed) !== rawToken
+        ) {
+          throw new Error(
+            `Unsafe numeric imported identifier in "${propertyKey}" (${rawToken}): export identifiers outside JavaScript safe integer range (-9007199254740991..9007199254740991) or non-integers as strings`
+          )
+        }
+      }
+      return
+    }
+    if (text.startsWith('true', index)) {
+      index += 4
+      return
+    }
+    if (text.startsWith('false', index)) {
+      index += 5
+      return
+    }
+    if (text.startsWith('null', index)) {
+      index += 4
+      return
+    }
+    throw new Error(`Unexpected JSON token at offset ${index}`)
+  }
+
+  scanValue(undefined, false, true, false)
+}
+
+function extractImportedCaseKey(item: Record<string, unknown>): string | null {
+  let resolvedKey: string | null = null
+  for (const alias of IMPORTED_IDENTIFIER_FIELDS) {
+    if (!Object.hasOwn(item, alias)) continue
+    const value = item[alias]
+    if (value === undefined || value === null) continue
+    let normalized: string
+    if (typeof value === 'string') {
+      const trimmed = value.trim()
+      if (trimmed === '') {
+        throw new Error(`Empty imported case identifier in "${alias}"`)
+      }
+      normalized = trimmed
+    } else if (typeof value === 'number') {
+      if (!Number.isSafeInteger(value)) {
+        throw new Error(
+          `Unsafe numeric imported identifier in "${alias}" (${value}): export identifiers outside JavaScript safe integer range (-9007199254740991..9007199254740991) as strings`
+        )
+      }
+      normalized = String(value)
+    } else {
+      throw new Error(
+        `Invalid imported case identifier in "${alias}": expected string or safe integer`
+      )
+    }
+    if (resolvedKey !== null && resolvedKey !== normalized) {
+      throw new Error(
+        `Conflicting imported case identifiers on record ("${resolvedKey}" vs "${normalized}")`
+      )
+    }
+    resolvedKey = normalized
+  }
+  return resolvedKey
+}
+
+function insertUniqueRecord(
+  map: Map<string, unknown>,
+  rawKey: string,
+  value: unknown
+): void {
+  const key = rawKey.trim()
+  if (key === '') {
+    throw new Error('Empty imported case identifier')
+  }
+  if (map.has(key)) {
+    throw new Error(`Duplicate imported case identifier "${key}"`)
+  }
+  map.set(key, value)
+}
+
 async function loadImportedMap(
   importPath: string
 ): Promise<ReadonlyMap<string, unknown>> {
@@ -304,22 +546,6 @@ async function loadImportedMap(
   const trimmed = text.trim()
   const map = new Map<string, unknown>()
   if (trimmed === '') return map
-
-  const readKeyField = (value: unknown): string | null => {
-    if (typeof value === 'string') {
-      const trimmedKey = value.trim()
-      return trimmedKey === '' ? null : trimmedKey
-    }
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      return String(value)
-    }
-    return null
-  }
-
-  const readKey = (item: Record<string, unknown>): string | null =>
-    readKeyField(item.caseId) ??
-    readKeyField(item.id) ??
-    readKeyField(item.place)
 
   let parsedSingle: unknown
   let isSingleJson = false
@@ -333,22 +559,43 @@ async function loadImportedMap(
   }
 
   if (isSingleJson) {
+    validateImportedJsonDocument(trimmed)
     if (Array.isArray(parsedSingle)) {
       for (const item of parsedSingle) {
-        if (!isRecord(item)) continue
-        const key = readKey(item)
-        if (key !== null) map.set(key, item)
+        if (!isRecord(item)) {
+          throw new Error('Imported record must be an object')
+        }
+        const key = extractImportedCaseKey(item)
+        if (key === null) {
+          throw new Error(
+            'Imported record is missing a caseId, id, or place identifier'
+          )
+        }
+        insertUniqueRecord(map, key, item)
       }
       return map
     }
     if (isRecord(parsedSingle)) {
-      const singleKey = readKey(parsedSingle)
+      const singleKey = extractImportedCaseKey(parsedSingle)
       if (singleKey !== null) {
-        map.set(singleKey, parsedSingle)
+        insertUniqueRecord(map, singleKey, parsedSingle)
         return map
       }
-      for (const [key, value] of Object.entries(parsedSingle)) {
-        map.set(key, value)
+      for (const [rawKey, value] of Object.entries(parsedSingle)) {
+        if (!isRecord(value)) {
+          throw new Error(`Imported record for case "${rawKey}" must be an object`)
+        }
+        const normalizedKey = rawKey.trim()
+        if (normalizedKey === '') {
+          throw new Error('Empty imported case identifier')
+        }
+        const embeddedKey = extractImportedCaseKey(value)
+        if (embeddedKey !== null && embeddedKey !== normalizedKey) {
+          throw new Error(
+            `Conflicting imported case identifiers on record ("${normalizedKey}" vs "${embeddedKey}")`
+          )
+        }
+        insertUniqueRecord(map, normalizedKey, value)
       }
       return map
     }
@@ -358,9 +605,17 @@ async function loadImportedMap(
     const clean = line.trim()
     if (clean === '') continue
     const item: unknown = JSON.parse(clean)
-    if (!isRecord(item)) continue
-    const key = readKey(item)
-    if (key !== null) map.set(key, item)
+    validateImportedJsonDocument(clean)
+    if (!isRecord(item)) {
+      throw new Error('Imported record must be an object')
+    }
+    const key = extractImportedCaseKey(item)
+    if (key === null) {
+      throw new Error(
+        'Imported record is missing a caseId, id, or place identifier'
+      )
+    }
+    insertUniqueRecord(map, key, item)
   }
 
   return map
@@ -682,6 +937,9 @@ export function createProviderRegistry(
           'User-imported results from PostGIS, a local geocoder, or pre-captured responses.'
       },
       delayMs: 0,
+      prepare: async () => {
+        await getImports()
+      },
       lookup: async (lat, lon, caseId) => {
         const records = await getImports()
         if (caseId === undefined || !records.has(caseId)) {

@@ -20,6 +20,7 @@ import {
 import {
   computeGeometryBbox,
   loadAddressPointFeatures,
+  loadPolygonFeatures,
   type NamedPolygonFeature,
   type PolygonGeometry,
   pointInGeometry
@@ -685,6 +686,46 @@ describe('historical suite integrity, replay fidelity, and sensitivity profile',
                   locality: 'Santa Monica',
                   returnedCoordinate: 'invalid'
                 }
+              },
+              {
+                caseId: 9007199254740991,
+                response: {
+                  status: 'ok',
+                  countryCode: 'US',
+                  municipality: 'Santa Monica',
+                  locality: 'Santa Monica',
+                  providerFeatureId: 9007199254740991
+                }
+              },
+              {
+                caseId: 'unsafe_feature_id',
+                response: {
+                  status: 'ok',
+                  countryCode: 'US',
+                  municipality: 'Santa Monica',
+                  locality: 'Santa Monica',
+                  providerFeatureId: 9007199254740992
+                }
+              },
+              {
+                caseId: 'unsafe_house_number',
+                response: {
+                  status: 'ok',
+                  countryCode: 'US',
+                  municipality: 'Santa Monica',
+                  locality: 'Santa Monica',
+                  houseNumber: 9007199254740992
+                }
+              },
+              {
+                caseId: 'float_postal_code',
+                response: {
+                  status: 'ok',
+                  countryCode: 'US',
+                  municipality: 'Santa Monica',
+                  locality: 'Santa Monica',
+                  postalCode: 90401.5
+                }
               }
             ]
           }
@@ -702,6 +743,12 @@ describe('historical suite integrity, replay fidelity, and sensitivity profile',
       houseNumber: '181',
       providerFeatureId: '123'
     })
+    expect(
+      parsedRecords.find((r) => r.caseId === '9007199254740991')?.response
+    ).toMatchObject({
+      status: 'ok',
+      providerFeatureId: '9007199254740991'
+    })
     for (const invalidCaseId of [
       'shibuya',
       'paris_cdg',
@@ -712,6 +759,94 @@ describe('historical suite integrity, replay fidelity, and sensitivity profile',
       expect(rec?.response.status).toBe('malformed')
       expect(rec?.response.error).toBeTruthy()
     }
+    expect(
+      parsedRecords.find((r) => r.caseId === 'unsafe_feature_id')?.response
+    ).toMatchObject({
+      status: 'malformed',
+      error:
+        'Archived response field "providerFeatureId" must be a string, safe integer, or null'
+    })
+    expect(
+      parsedRecords.find((r) => r.caseId === 'unsafe_house_number')?.response
+    ).toMatchObject({
+      status: 'malformed',
+      error:
+        'Archived response field "houseNumber" must be a string, non-negative safe integer, or null'
+    })
+    expect(
+      parsedRecords.find((r) => r.caseId === 'float_postal_code')?.response
+    ).toMatchObject({
+      status: 'malformed',
+      error:
+        'Archived response field "postalCode" must be a string, non-negative safe integer, or null'
+    })
+
+    const unsafeCaseIdPath = join(dir, 'unsafe-case-id.json')
+    await writeFile(
+      unsafeCaseIdPath,
+      JSON.stringify({
+        ...baseArchive,
+        evaluatedTasks: ['municipality'],
+        providerRuns: [
+          {
+            provider: { ...importedProvider, supportedTasks: ['municipality'] },
+            records: [
+              {
+                caseId: 9007199254740992,
+                response: {
+                  status: 'ok',
+                  countryCode: 'US',
+                  municipality: 'Boston',
+                  locality: 'Boston'
+                }
+              }
+            ]
+          }
+        ]
+      })
+    )
+    await expect(
+      replayArchive({ archivePath: unsafeCaseIdPath, repoRoot: REPO_ROOT })
+    ).rejects.toThrow(
+      'Unsafe numeric caseId (9007199254740992) in archived provider "imported": identifiers outside JavaScript safe integer range must be strings'
+    )
+
+    const duplicateCaseIdPath = join(dir, 'duplicate-case-id.json')
+    await writeFile(
+      duplicateCaseIdPath,
+      JSON.stringify({
+        ...baseArchive,
+        evaluatedTasks: ['municipality'],
+        providerRuns: [
+          {
+            provider: { ...importedProvider, supportedTasks: ['municipality'] },
+            records: [
+              {
+                caseId: 42,
+                response: {
+                  status: 'ok',
+                  countryCode: 'US',
+                  municipality: 'Boston',
+                  locality: 'Boston'
+                }
+              },
+              {
+                caseId: '42',
+                response: {
+                  status: 'ok',
+                  countryCode: 'US',
+                  municipality: 'Cambridge',
+                  locality: 'Cambridge'
+                }
+              }
+            ]
+          }
+        ]
+      })
+    )
+    await expect(
+      replayArchive({ archivePath: duplicateCaseIdPath, repoRoot: REPO_ROOT })
+    ).rejects.toThrow('Duplicate caseId "42" in archived provider "imported"')
   })
 
   test('preserves archived v2.2.0 provenance and surfaces effective v2.3.0 extraction rule on renormalized Photon replay', async () => {
@@ -2068,6 +2203,84 @@ describe('boundary transects and authentic MassGIS address perturbation', () => 
     expect(noIdRevCases).toEqual(noIdFwdCases)
     expect(noIdFwdCases).toHaveLength(1)
     expect(noIdFwdCases[0]?.sourcePointId).toMatch(/^addr_[0-9a-f]{12}$/)
+  })
+
+  test('accepts safe integer GeoJSON IDs and rejects unsafe numeric IDs in point and polygon loaders', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'rgb-geojson-safe-id-'))
+    TEMP_DIRS.push(dir)
+
+    const safePointsPath = join(dir, 'safe-points.geojson')
+    await writeFile(
+      safePointsPath,
+      '{"type":"FeatureCollection","features":[{"type":"Feature","id":9007199254740991,"geometry":{"type":"Point","coordinates":[-71.101,42.371]},"properties":{"house_number":"11","street":"Main St","city":"Cambridge"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[-71.102,42.372]},"properties":{"ADDR_PT_ID":9007199254740991,"house_number":"12","street":"Main St","city":"Cambridge"}}]}'
+    )
+    const safePoints = await loadAddressPointFeatures(safePointsPath)
+    expect(safePoints.map((p) => p.id)).toEqual([
+      '9007199254740991',
+      '9007199254740991'
+    ])
+
+    const unsafePointCases: readonly {
+      readonly file: string
+      readonly json: string
+      readonly expectedError: string
+    }[] = [
+      {
+        file: 'unsafe-feature-id-992.geojson',
+        json: '{"type":"FeatureCollection","features":[{"type":"Feature","id":9007199254740992,"geometry":{"type":"Point","coordinates":[-71.101,42.371]},"properties":{"house_number":"11","street":"Main St","city":"Cambridge"}}]}',
+        expectedError: 'Unsafe numeric GeoJSON feature identifier (9007199254740992)'
+      },
+      {
+        file: 'unsafe-feature-id-993.geojson',
+        json: '{"type":"FeatureCollection","features":[{"type":"Feature","id":9007199254740993,"geometry":{"type":"Point","coordinates":[-71.102,42.372]},"properties":{"house_number":"12","street":"Main St","city":"Cambridge"}}]}',
+        expectedError: 'Unsafe numeric GeoJSON feature identifier (9007199254740993)'
+      },
+      {
+        file: 'unsafe-prop-id-float.geojson',
+        json: '{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[-71.103,42.373]},"properties":{"ADDR_PT_ID":12.5,"house_number":"13","street":"Main St","city":"Cambridge"}}]}',
+        expectedError: 'Unsafe numeric GeoJSON feature identifier (12.5)'
+      }
+    ]
+    for (const tc of unsafePointCases) {
+      const p = join(dir, tc.file)
+      await writeFile(p, tc.json)
+      await expect(loadAddressPointFeatures(p)).rejects.toThrow(tc.expectedError)
+    }
+
+    const square =
+      '[[-71.14,42.35],[-71.10,42.35],[-71.10,42.39],[-71.14,42.39],[-71.14,42.35]]'
+    const safePolygonsPath = join(dir, 'safe-polygons.geojson')
+    await writeFile(
+      safePolygonsPath,
+      `{"type":"FeatureCollection","features":[{"type":"Feature","id":9007199254740991,"geometry":{"type":"Polygon","coordinates":[${square}]},"properties":{"TOWN":"Cambridge"}},{"type":"Feature","geometry":{"type":"Polygon","coordinates":[${square}]},"properties":{"TOWN":"Somerville","TOWN_ID":9007199254740991}}]}`
+    )
+    const safePolygons = await loadPolygonFeatures(safePolygonsPath)
+    expect(safePolygons.map((p) => p.id)).toEqual([
+      '9007199254740991',
+      '9007199254740991'
+    ])
+
+    const unsafePolygonCases: readonly {
+      readonly file: string
+      readonly json: string
+      readonly expectedError: string
+    }[] = [
+      {
+        file: 'unsafe-poly-feature-id.geojson',
+        json: `{"type":"FeatureCollection","features":[{"type":"Feature","id":9007199254740992,"geometry":{"type":"Polygon","coordinates":[${square}]},"properties":{"TOWN":"Cambridge"}}]}`,
+        expectedError: 'Unsafe numeric GeoJSON feature identifier (9007199254740992)'
+      },
+      {
+        file: 'unsafe-poly-town-id.geojson',
+        json: `{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Polygon","coordinates":[${square}]},"properties":{"TOWN":"Somerville","TOWN_ID":9007199254740993}}]}`,
+        expectedError: 'Unsafe numeric GeoJSON feature identifier (9007199254740993)'
+      }
+    ]
+    for (const tc of unsafePolygonCases) {
+      const p = join(dir, tc.file)
+      await writeFile(p, tc.json)
+      await expect(loadPolygonFeatures(p)).rejects.toThrow(tc.expectedError)
+    }
   })
 })
 

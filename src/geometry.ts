@@ -428,14 +428,294 @@ function canonicalContentHash(value: unknown): string {
     .slice(0, 12)
 }
 
+const MIN_SAFE_BIGINT = BigInt(Number.MIN_SAFE_INTEGER)
+const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER)
+
+const DEFAULT_POLYGON_ID_KEYS = [
+  'TOWN_ID',
+  'GEOID20',
+  'GEOID',
+  'id',
+  'ID',
+  'ISO_A2',
+  'code'
+] as const
+
+const ADDRESS_ID_KEYS = [
+  'ADDR_PT_ID',
+  'MASTER_ADDRESS_ID',
+  'ADDRESS_ID',
+  'SITE_ID',
+  'address_id',
+  'id',
+  'ID'
+] as const
+
+function unsafeGeoJsonIdError(value: string | number): Error {
+  return new Error(
+    `Unsafe numeric GeoJSON feature identifier (${value}): identifiers outside JavaScript safe integer range (-9007199254740991..9007199254740991) or non-integers must be strings`
+  )
+}
+
+function isSafeJsonIntegerToken(token: string): boolean {
+  if (/^-?(?:0|[1-9]\d*)$/.test(token)) {
+    const parsed = BigInt(token)
+    return parsed >= MIN_SAFE_BIGINT && parsed <= MAX_SAFE_BIGINT
+  }
+  const match = /^(-?)(0|[1-9]\d*)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(token)
+  if (match === null) return false
+  const sign = match[1] ?? ''
+  const intPart = match[2] ?? ''
+  const fracPart = match[3] ?? ''
+  const expRaw = match[4]
+  const exp = expRaw !== undefined ? Number(expRaw) : 0
+  if (!Number.isSafeInteger(exp)) return false
+  const trimmedLeading = `${intPart}${fracPart}`.replace(/^0+/, '')
+  if (trimmedLeading === '') return true
+  const netExp = exp - fracPart.length
+  if (netExp < 0) {
+    const shift = -netExp
+    if (shift >= trimmedLeading.length) return false
+    const tail = trimmedLeading.slice(trimmedLeading.length - shift)
+    if (/[^0]/.test(tail)) return false
+    const intDigits = trimmedLeading.slice(0, trimmedLeading.length - shift)
+    const parsed = BigInt(`${sign}${intDigits}`)
+    return parsed >= MIN_SAFE_BIGINT && parsed <= MAX_SAFE_BIGINT
+  }
+  if (trimmedLeading.length + netExp > 16) return false
+  const parsed = BigInt(`${sign}${trimmedLeading}${'0'.repeat(netExp)}`)
+  return parsed >= MIN_SAFE_BIGINT && parsed <= MAX_SAFE_BIGINT
+}
+
+function assertNoUnsafeNumericGeoJsonIds(
+  text: string,
+  propertyIdKeys: ReadonlySet<string>
+): void {
+  let pos = 0
+  const len = text.length
+
+  const skipWs = (): void => {
+    while (pos < len) {
+      const code = text.charCodeAt(pos)
+      if (code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d) {
+        pos++
+      } else {
+        break
+      }
+    }
+  }
+
+  const readStringToken = (): string => {
+    const start = pos
+    pos++
+    while (pos < len) {
+      const ch = text.charCodeAt(pos)
+      if (ch === 0x5c) {
+        pos += 2
+      } else if (ch === 0x22) {
+        pos++
+        const parsed: unknown = JSON.parse(text.slice(start, pos))
+        return typeof parsed === 'string' ? parsed : ''
+      } else {
+        pos++
+      }
+    }
+    return ''
+  }
+
+  const readNumberToken = (): string => {
+    const start = pos
+    while (pos < len) {
+      const ch = text.charCodeAt(pos)
+      if (
+        (ch >= 0x30 && ch <= 0x39) ||
+        ch === 0x2d ||
+        ch === 0x2b ||
+        ch === 0x2e ||
+        ch === 0x65 ||
+        ch === 0x45
+      ) {
+        pos++
+      } else {
+        break
+      }
+    }
+    return text.slice(start, pos)
+  }
+
+  const skipValue = (): void => {
+    let depth = 0
+    while (pos < len) {
+      skipWs()
+      if (pos >= len) return
+      const ch = text.charCodeAt(pos)
+      if (ch === 0x22) {
+        readStringToken()
+        if (depth === 0) return
+      } else if (ch === 0x7b || ch === 0x5b) {
+        depth++
+        pos++
+      } else if (ch === 0x7d || ch === 0x5d) {
+        depth--
+        pos++
+        if (depth <= 0) return
+      } else if (depth === 0) {
+        while (pos < len) {
+          const c = text.charCodeAt(pos)
+          if (
+            c === 0x2c ||
+            c === 0x7d ||
+            c === 0x5d ||
+            c === 0x20 ||
+            c === 0x09 ||
+            c === 0x0a ||
+            c === 0x0d
+          ) {
+            break
+          }
+          pos++
+        }
+        return
+      } else {
+        pos++
+      }
+    }
+  }
+
+  const checkNumericIdValue = (): void => {
+    skipWs()
+    if (pos >= len) return
+    const ch = text.charCodeAt(pos)
+    if (ch === 0x2d || (ch >= 0x30 && ch <= 0x39)) {
+      const token = readNumberToken()
+      if (!isSafeJsonIntegerToken(token)) {
+        throw unsafeGeoJsonIdError(token)
+      }
+      return
+    }
+    skipValue()
+  }
+
+  const scanPropertiesObject = (): void => {
+    skipWs()
+    if (pos >= len || text.charCodeAt(pos) !== 0x7b) {
+      skipValue()
+      return
+    }
+    pos++
+    while (pos < len) {
+      skipWs()
+      if (text.charCodeAt(pos) === 0x7d) {
+        pos++
+        return
+      }
+      const key = readStringToken()
+      skipWs()
+      if (text.charCodeAt(pos) === 0x3a) pos++
+      if (propertyIdKeys.has(key)) {
+        checkNumericIdValue()
+      } else {
+        skipValue()
+      }
+      skipWs()
+      if (text.charCodeAt(pos) === 0x2c) pos++
+    }
+  }
+
+  const scanFeatureObject = (): void => {
+    skipWs()
+    if (pos >= len || text.charCodeAt(pos) !== 0x7b) {
+      skipValue()
+      return
+    }
+    pos++
+    while (pos < len) {
+      skipWs()
+      if (text.charCodeAt(pos) === 0x7d) {
+        pos++
+        return
+      }
+      const key = readStringToken()
+      skipWs()
+      if (text.charCodeAt(pos) === 0x3a) pos++
+      if (key === 'id') {
+        checkNumericIdValue()
+      } else if (key === 'properties') {
+        scanPropertiesObject()
+      } else {
+        skipValue()
+      }
+      skipWs()
+      if (text.charCodeAt(pos) === 0x2c) pos++
+    }
+  }
+
+  const scanFeaturesArray = (): void => {
+    skipWs()
+    if (pos >= len || text.charCodeAt(pos) !== 0x5b) {
+      skipValue()
+      return
+    }
+    pos++
+    while (pos < len) {
+      skipWs()
+      if (text.charCodeAt(pos) === 0x5d) {
+        pos++
+        return
+      }
+      scanFeatureObject()
+      skipWs()
+      if (text.charCodeAt(pos) === 0x2c) pos++
+    }
+  }
+
+  skipWs()
+  if (pos >= len || text.charCodeAt(pos) !== 0x7b) return
+  pos++
+  while (pos < len) {
+    skipWs()
+    if (text.charCodeAt(pos) === 0x7d) return
+    const key = readStringToken()
+    skipWs()
+    if (text.charCodeAt(pos) === 0x3a) pos++
+    if (key === 'features') {
+      scanFeaturesArray()
+    } else {
+      skipValue()
+    }
+    skipWs()
+    if (text.charCodeAt(pos) === 0x2c) pos++
+  }
+}
+
+function parseGeoJsonIdentifierValue(value: unknown): string | undefined {
+  if (typeof value === 'string' && value.trim() !== '') {
+    return value.trim()
+  }
+  if (typeof value === 'number') {
+    if (Number.isSafeInteger(value)) {
+      return String(value)
+    }
+    throw unsafeGeoJsonIdError(value)
+  }
+  return undefined
+}
+
 function readFeatureLevelId(
   item: Readonly<Record<string, unknown>>
 ): string | undefined {
-  if (typeof item.id === 'string' && item.id.trim() !== '') {
-    return item.id.trim()
-  }
-  if (typeof item.id === 'number' && Number.isFinite(item.id)) {
-    return String(item.id)
+  return parseGeoJsonIdentifierValue(item.id)
+}
+
+function readIdProperty(
+  props: Readonly<Record<string, unknown>>,
+  keys: readonly string[]
+): string | undefined {
+  for (const key of keys) {
+    const id = parseGeoJsonIdentifierValue(props[key])
+    if (id !== undefined) {
+      return id
+    }
   }
   return undefined
 }
@@ -525,7 +805,8 @@ export async function loadPolygonFeatures(
   geojsonPath: string,
   options: PolygonLoadOptions = {}
 ): Promise<NamedPolygonFeature[]> {
-  const raw: unknown = JSON.parse(await readFile(geojsonPath, 'utf8'))
+  const text = await readFile(geojsonPath, 'utf8')
+  const raw: unknown = JSON.parse(text)
   if (!isRecord(raw) || raw.type !== 'FeatureCollection' || !Array.isArray(raw.features)) {
     throw new Error(`Expected GeoJSON FeatureCollection in ${geojsonPath}`)
   }
@@ -544,10 +825,12 @@ export async function loadPolygonFeatures(
       ]
   const idKeys = options.idProperty
     ? [options.idProperty]
-    : ['TOWN_ID', 'GEOID20', 'GEOID', 'id', 'ID', 'ISO_A2', 'code']
+    : DEFAULT_POLYGON_ID_KEYS
   const countryKeys = options.countryProperty
     ? [options.countryProperty]
     : ['country_code', 'COUNTRY_CODE', 'ISO_A2', 'iso_a2']
+
+  assertNoUnsafeNumericGeoJsonIds(text, new Set(idKeys))
 
   const features: NamedPolygonFeature[] = []
   for (const item of raw.features) {
@@ -558,7 +841,7 @@ export async function loadPolygonFeatures(
     const name = readStringProperty(props, nameKeys)
     if (name === undefined) continue
     const id =
-      readStringProperty(props, idKeys) ??
+      readIdProperty(props, idKeys) ??
       readFeatureLevelId(item) ??
       `feature_${canonicalContentHash({ name, geometry })}`
     const countryRaw =
@@ -581,10 +864,13 @@ export async function loadPolygonFeatures(
 export async function loadAddressPointFeatures(
   geojsonPath: string
 ): Promise<AddressPointFeature[]> {
-  const raw: unknown = JSON.parse(await readFile(geojsonPath, 'utf8'))
+  const text = await readFile(geojsonPath, 'utf8')
+  const raw: unknown = JSON.parse(text)
   if (!isRecord(raw) || raw.type !== 'FeatureCollection' || !Array.isArray(raw.features)) {
     throw new Error(`Expected GeoJSON FeatureCollection in ${geojsonPath}`)
   }
+
+  assertNoUnsafeNumericGeoJsonIds(text, new Set(ADDRESS_ID_KEYS))
 
   const features: AddressPointFeature[] = []
   for (const item of raw.features) {
@@ -594,15 +880,7 @@ export async function loadAddressPointFeatures(
     if (pos === null) continue
     const props = isRecord(item.properties) ? item.properties : {}
     const id =
-      readStringProperty(props, [
-        'ADDR_PT_ID',
-        'MASTER_ADDRESS_ID',
-        'ADDRESS_ID',
-        'SITE_ID',
-        'address_id',
-        'id',
-        'ID'
-      ]) ??
+      readIdProperty(props, ADDRESS_ID_KEYS) ??
       readFeatureLevelId(item) ??
       `addr_${canonicalContentHash({ coordinates: pos, properties: props })}`
     features.push({
