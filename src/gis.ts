@@ -69,6 +69,16 @@ function buildRowIndex(report: EvaluationReport): {
     readonly displacementM: number
   }[]
 } {
+  const seenProviderIds = new Set<string>()
+  for (const run of report.providerRuns) {
+    if (seenProviderIds.has(run.provider.id)) {
+      throw new Error(
+        `Duplicate provider ID "${run.provider.id}" in GIS export report`
+      )
+    }
+    seenProviderIds.add(run.provider.id)
+  }
+
   const caseById = new Map<string, BenchmarkCase>(
     report.cases.map((item) => [item.id, item])
   )

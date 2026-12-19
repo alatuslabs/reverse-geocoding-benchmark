@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
@@ -1614,5 +1615,287 @@ describe('provider request construction and structured normalization', () => {
         auth: 'Bearer [REDACTED]'
       }
     })
+  })
+})
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+describe('CLI preflight validation, duplicate provider rejection, and runtime outages', () => {
+  test('preflights all selected providers before hosted lookups, rejects duplicate or empty --providers, and keeps runtime outages unavailable', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'rgb-cli-preflight-'))
+    TEMP_DIRS.push(dir)
+
+    const suiteManifestPath = join(dir, 'suite.json')
+    const suiteCasesPath = join(dir, 'cases.csv')
+    await writeFile(
+      suiteManifestPath,
+      JSON.stringify({
+        id: 'preflight-regression',
+        version: '1.0.0',
+        title: 'Preflight regression',
+        description: 'Two-case suite for CLI preflight and outage tests.',
+        collection: 'adversarial',
+        geography: 'us-ma',
+        tasks: ['country', 'municipality'],
+        defaultScoringProfile: 'authoritative',
+        casesFile: 'cases.csv',
+        casesFormat: 'v2-csv',
+        referenceSources: ['test']
+      })
+    )
+    await writeFile(
+      suiteCasesPath,
+      [
+        'id,latitude,longitude,category,collection,expected_country,expected_municipality,reference_source',
+        'case_1,42.3736,-71.1097,municipality,adversarial,US,Cambridge,test',
+        'case_2,42.3876,-71.0995,municipality,adversarial,US,Somerville,test'
+      ].join('\n')
+    )
+
+    const preloadPath = join(dir, 'mock-fetch-preload.ts')
+    await writeFile(
+      preloadPath,
+      [
+        "import { appendFileSync } from 'node:fs'",
+        'const logPath = process.env.RGB_MOCK_FETCH_LOG',
+        'const mode = process.env.RGB_MOCK_FETCH_MODE ?? "ok"',
+        'globalThis.fetch = Object.assign(',
+        '  async (input: string | URL | Request): Promise<Response> => {',
+        '    const url =',
+        '      typeof input === "string"',
+        '        ? input',
+        '        : input instanceof URL',
+        '          ? input.toString()',
+        '          : input.url',
+        '    if (logPath !== undefined && logPath !== "") {',
+        '      appendFileSync(logPath, `${url}\\n`, "utf8")',
+        '    }',
+        '    if (mode === "outage") {',
+        '      throw new Error("Simulated upstream outage")',
+        '    }',
+        '    return new Response(JSON.stringify({ type: "FeatureCollection", features: [] }), {',
+        '      status: 200,',
+        '      headers: { "Content-Type": "application/json" }',
+        '    })',
+        '  },',
+        '  { preconnect: globalThis.fetch.preconnect }',
+        ')'
+      ].join('\n')
+    )
+
+    const duplicateImportPath = join(dir, 'duplicate.jsonl')
+    await writeFile(
+      duplicateImportPath,
+      [
+        '{"caseId":"case_1","municipality":"Cambridge","countryCode":"US"}',
+        '{"caseId":"case_1","municipality":"Somerville","countryCode":"US"}'
+      ].join('\n')
+    )
+
+    const missingGeoNamesPath = join(dir, 'missing-geonames.txt')
+    const emptyGeoNamesPath = join(dir, 'empty-geonames.txt')
+    await writeFile(emptyGeoNamesPath, 'not a valid geonames tsv\n')
+
+    const missingPolygonsPath = join(dir, 'missing-polygons.geojson')
+    const malformedPolygonsPath = join(dir, 'malformed-polygons.geojson')
+    await writeFile(malformedPolygonsPath, '{not valid json')
+
+    const unsafeIdPolygonsPath = join(dir, 'unsafe-64bit-id.geojson')
+    await writeFile(
+      unsafeIdPolygonsPath,
+      '{"type":"FeatureCollection","features":[{"type":"Feature","id":9007199254740993,"properties":{"NAME":"Cambridge"},"geometry":{"type":"Polygon","coordinates":[[[-71.16,42.35],[-71.06,42.35],[-71.06,42.40],[-71.16,42.40],[-71.16,42.35]]]}}]}'
+    )
+
+    const missingCountryPolygonsPath = join(dir, 'missing-country-polygons.geojson')
+    const emptyCacheDir = join(dir, 'empty-cache')
+
+    const runCli = async (
+      name: string,
+      extraArgs: readonly string[],
+      mode: 'ok' | 'outage' = 'ok'
+    ) => {
+      const fetchLogPath = join(dir, `${name}.fetch.log`)
+      const outPath = join(dir, `${name}.archive.json`)
+      const proc = Bun.spawnSync(
+        [
+          process.execPath,
+          '--preload',
+          preloadPath,
+          resolve(import.meta.dir, 'cli.ts'),
+          'run',
+          '--suite',
+          suiteManifestPath,
+          '--cache-dir',
+          emptyCacheDir,
+          '--out',
+          outPath,
+          '--format',
+          'json',
+          ...extraArgs
+        ],
+        {
+          stdout: 'pipe',
+          stderr: 'pipe',
+          env: {
+            ...process.env,
+            RGB_MOCK_FETCH_LOG: fetchLogPath,
+            RGB_MOCK_FETCH_MODE: mode
+          }
+        }
+      )
+      const fetchCalls = existsSync(fetchLogPath)
+        ? (await readFile(fetchLogPath, 'utf8'))
+            .split('\n')
+            .filter((line) => line !== '')
+        : []
+      return {
+        exitCode: proc.exitCode,
+        stdout: proc.stdout.toString(),
+        stderr: proc.stderr.toString(),
+        outPath,
+        fetchCalls
+      }
+    }
+
+    const preflightRejections: readonly {
+      readonly name: string
+      readonly args: readonly string[]
+      readonly expectedStderr: readonly string[]
+    }[] = [
+      {
+        name: 'photon-then-bad-import',
+        args: ['--providers', 'photon,imported', '--import', duplicateImportPath],
+        expectedStderr: [
+          'Duplicate imported case identifier "case_1"',
+          duplicateImportPath
+        ]
+      },
+      {
+        name: 'unpinned-geonames-then-bad-import',
+        args: ['--providers', 'cities500,imported', '--import', duplicateImportPath],
+        expectedStderr: [
+          'Duplicate imported case identifier "case_1"',
+          duplicateImportPath
+        ]
+      },
+      {
+        name: 'photon-then-missing-geonames',
+        args: [
+          '--providers',
+          'photon,cities500',
+          '--geonames-file',
+          missingGeoNamesPath
+        ],
+        expectedStderr: [missingGeoNamesPath]
+      },
+      {
+        name: 'photon-then-empty-geonames',
+        args: [
+          '--providers',
+          'photon,cities500',
+          '--geonames-file',
+          emptyGeoNamesPath
+        ],
+        expectedStderr: ['No usable GeoNames places found', emptyGeoNamesPath]
+      },
+      {
+        name: 'photon-then-missing-country-polygons',
+        args: [
+          '--providers',
+          'photon,country-poly-geonames',
+          '--country-polygons',
+          missingCountryPolygonsPath
+        ],
+        expectedStderr: [missingCountryPolygonsPath]
+      },
+      {
+        name: 'local-polygons-missing',
+        args: ['--providers', 'local-polygons', '--polygons', missingPolygonsPath],
+        expectedStderr: [missingPolygonsPath]
+      },
+      {
+        name: 'local-polygons-malformed',
+        args: ['--providers', 'local-polygons', '--polygons', malformedPolygonsPath],
+        expectedStderr: [malformedPolygonsPath]
+      },
+      {
+        name: 'local-polygons-unsafe-64bit-id',
+        args: ['--providers', 'local-polygons', '--polygons', unsafeIdPolygonsPath],
+        expectedStderr: [
+          'Unsafe numeric GeoJSON feature identifier',
+          unsafeIdPolygonsPath
+        ]
+      },
+      {
+        name: 'duplicate-provider-exact',
+        args: ['--providers', 'photon,photon'],
+        expectedStderr: [
+          'Duplicate provider "photon" in --providers (photon,photon)'
+        ]
+      },
+      {
+        name: 'duplicate-provider-alias',
+        args: ['--providers', 'cities15000,cities500-pop15k'],
+        expectedStderr: [
+          'Duplicate provider "cities500-pop15k" in --providers (cities15000,cities500-pop15k)'
+        ]
+      },
+      {
+        name: 'empty-providers',
+        args: ['--providers', ' , '],
+        expectedStderr: ['No providers specified in --providers']
+      }
+    ]
+
+    for (const scenario of preflightRejections) {
+      const result = await runCli(scenario.name, scenario.args)
+      expect(result.exitCode).not.toBe(0)
+      expect(result.fetchCalls).toEqual([])
+      expect(existsSync(result.outPath)).toBe(false)
+      expect(result.stdout).not.toContain('unavailable')
+      for (const expectedText of scenario.expectedStderr) {
+        expect(result.stderr).toContain(expectedText)
+      }
+    }
+
+    const outage = await runCli('photon-outage', ['--providers', 'photon'], 'outage')
+    expect(outage.exitCode).toBe(0)
+    expect(outage.fetchCalls).toHaveLength(2)
+    expect(existsSync(outage.outPath)).toBe(true)
+
+    const archiveJson: unknown = JSON.parse(await readFile(outage.outPath, 'utf8'))
+    expect(isPlainRecord(archiveJson)).toBe(true)
+    if (!isPlainRecord(archiveJson) || !Array.isArray(archiveJson.providerRuns)) {
+      throw new Error('Expected providerRuns array in outage archive')
+    }
+    expect(archiveJson.providerRuns).toHaveLength(1)
+    const firstRun = archiveJson.providerRuns[0]
+    if (!isPlainRecord(firstRun) || !Array.isArray(firstRun.records)) {
+      throw new Error('Expected records array in outage provider run')
+    }
+    expect(firstRun.records).toHaveLength(2)
+    for (const record of firstRun.records) {
+      expect(isPlainRecord(record)).toBe(true)
+      if (!isPlainRecord(record) || !isPlainRecord(record.response)) {
+        throw new Error('Expected response object in outage record')
+      }
+      expect(record.response.status).toBe('unavailable')
+      expect(record.response.error).toContain('Simulated upstream outage')
+    }
+
+    const reportJson: unknown = JSON.parse(outage.stdout)
+    expect(isPlainRecord(reportJson)).toBe(true)
+    if (!isPlainRecord(reportJson) || !Array.isArray(reportJson.summaries)) {
+      throw new Error('Expected summaries array in outage JSON report')
+    }
+    expect(reportJson.summaries).toHaveLength(2)
+    for (const summary of reportJson.summaries) {
+      expect(isPlainRecord(summary)).toBe(true)
+      if (!isPlainRecord(summary)) continue
+      expect(summary.evaluated).toBe(0)
+      expect(summary.unavailable).toBe(2)
+    }
   })
 })

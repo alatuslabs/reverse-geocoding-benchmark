@@ -184,16 +184,28 @@ export async function loadGeoNamesDataset(options: {
 }): Promise<LoadedGeoNamesDataset> {
   if (options.pinnedFile !== undefined) {
     const absPath = resolve(options.pinnedFile)
-    const rawBytes = new Uint8Array(await readFile(absPath))
-    const textBytes = absPath.endsWith('.zip')
-      ? extractZipEntry(rawBytes).bytes
-      : rawBytes
-    const text = new TextDecoder('utf-8').decode(textBytes)
-    return {
-      places: parseGeoNamesTsv(text),
-      sourcePath: absPath,
-      sha256: sha256Hex(textBytes),
-      isPinnedFile: true
+    try {
+      const rawBytes = new Uint8Array(await readFile(absPath))
+      const textBytes = absPath.endsWith('.zip')
+        ? extractZipEntry(rawBytes).bytes
+        : rawBytes
+      const text = new TextDecoder('utf-8').decode(textBytes)
+      const places = parseGeoNamesTsv(text)
+      if (places.length === 0) {
+        throw new Error(`No usable GeoNames places found in ${absPath}`)
+      }
+      return {
+        places,
+        sourcePath: absPath,
+        sha256: sha256Hex(textBytes),
+        isPinnedFile: true
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      if (message.includes(absPath)) {
+        throw error
+      }
+      throw new Error(`${message} (${absPath})`)
     }
   }
 

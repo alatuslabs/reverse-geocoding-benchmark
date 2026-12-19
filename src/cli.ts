@@ -339,10 +339,14 @@ async function handleRun(argv: readonly string[]): Promise<void> {
       .split(',')
       .map((id) => id.trim())
       .filter((id) => id !== '')
+    if (requestedIds.length === 0) {
+      throw new Error('No providers specified in --providers')
+    }
     const byId = new Map(
       registry.map((provider) => [provider.capabilities.id, provider])
     )
     const resolved: ProviderDefinition[] = []
+    const seenProviderIds = new Set<string>()
     for (const id of requestedIds) {
       const alias = id === 'cities15000' ? 'cities500-pop15k' : id
       const provider = byId.get(alias)
@@ -354,6 +358,12 @@ async function handleRun(argv: readonly string[]): Promise<void> {
             : ''
         throw new Error(`Unknown or unavailable provider "${id}"${extra}`)
       }
+      if (seenProviderIds.has(provider.capabilities.id)) {
+        throw new Error(
+          `Duplicate provider "${provider.capabilities.id}" in --providers (${values.providers}); each provider ID may only be selected once per run`
+        )
+      }
+      seenProviderIds.add(provider.capabilities.id)
       resolved.push(provider)
     }
     selectedProviders = resolved
@@ -372,6 +382,12 @@ async function handleRun(argv: readonly string[]): Promise<void> {
           `Public Nominatim excludes systematic batch queries and BigDataCloud's free client endpoint targets live device locations. ` +
           `Use self-hosted URLs (NOMINATIM_BASE_URL / PHOTON_BASE_URL), local/batch providers, or pass --allow-public-bulk.`
       )
+    }
+  }
+
+  for (const provider of selectedProviders) {
+    if (provider.prepare !== undefined) {
+      await provider.prepare()
     }
   }
 

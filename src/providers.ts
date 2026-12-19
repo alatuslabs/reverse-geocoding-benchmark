@@ -172,12 +172,34 @@ function attachLatency(
   return { ...result, latencyMs }
 }
 
+async function withFileErrorContext<T>(
+  filePath: string,
+  load: () => Promise<T>
+): Promise<T> {
+  try {
+    return await load()
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    if (message.includes(filePath)) {
+      throw error
+    }
+    throw new Error(`${message} (${filePath})`)
+  }
+}
+
 function makeGeoNamesProviders(
   loadDataset: () => Promise<LoadedGeoNamesDataset>,
-  countryPolygons?: () => Promise<readonly NamedPolygonFeature[]>
+  countryPolygons: (() => Promise<readonly NamedPolygonFeature[]>) | undefined,
+  hasPinnedGeoNames: boolean
 ): ProviderDefinition[] {
   let cached15k: readonly GeoNamesPlace[] | undefined
   let cached15kNoPplx: readonly GeoNamesPlace[] | undefined
+
+  const prepareDataset = hasPinnedGeoNames
+    ? async () => {
+        await loadDataset()
+      }
+    : undefined
 
   const datasetMeta = async () => {
     const ds = await loadDataset()
@@ -202,6 +224,7 @@ function makeGeoNamesProviders(
           'Spherical Haversine nearest centroid over GeoNames cities500.txt (no polygons, no distance cap).'
       },
       delayMs: 0,
+      ...(prepareDataset !== undefined ? { prepare: prepareDataset } : {}),
       getDatasetMeta: datasetMeta,
       lookup: async (lat, lon) =>
         findNearestPlace((await loadDataset()).places, lat, lon)
@@ -218,6 +241,7 @@ function makeGeoNamesProviders(
           'Spherical Haversine nearest centroid over cities500.txt filtered to population >= 15,000.'
       },
       delayMs: 0,
+      ...(prepareDataset !== undefined ? { prepare: prepareDataset } : {}),
       getDatasetMeta: datasetMeta,
       lookup: async (lat, lon) => {
         if (cached15k === undefined) {
@@ -240,6 +264,7 @@ function makeGeoNamesProviders(
           'Spherical Haversine nearest centroid over cities500.txt filtered to population >= 15,000 and feature_code != PPLX.'
       },
       delayMs: 0,
+      ...(prepareDataset !== undefined ? { prepare: prepareDataset } : {}),
       getDatasetMeta: datasetMeta,
       lookup: async (lat, lon) => {
         if (cached15kNoPplx === undefined) {
@@ -267,6 +292,12 @@ function makeGeoNamesProviders(
           'Containment check against user-supplied country polygons before nearest-centroid lookup within the matched country.'
       },
       delayMs: 0,
+      prepare: async () => {
+        await countryPolygons()
+        if (hasPinnedGeoNames) {
+          await loadDataset()
+        }
+      },
       getDatasetMeta: datasetMeta,
       lookup: async (lat, lon) => {
         const polygons = await countryPolygons()
@@ -542,83 +573,85 @@ function insertUniqueRecord(
 async function loadImportedMap(
   importPath: string
 ): Promise<ReadonlyMap<string, unknown>> {
-  const text = await readFile(resolve(importPath), 'utf8')
-  const trimmed = text.trim()
-  const map = new Map<string, unknown>()
-  if (trimmed === '') return map
+  return withFileErrorContext(importPath, async () => {
+    const text = await readFile(resolve(importPath), 'utf8')
+    const trimmed = text.trim()
+    const map = new Map<string, unknown>()
+    if (trimmed === '') return map
 
-  let parsedSingle: unknown
-  let isSingleJson = false
-  if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
-    try {
-      parsedSingle = JSON.parse(trimmed)
-      isSingleJson = true
-    } catch {
-      isSingleJson = false
-    }
-  }
-
-  if (isSingleJson) {
-    validateImportedJsonDocument(trimmed)
-    if (Array.isArray(parsedSingle)) {
-      for (const item of parsedSingle) {
-        if (!isRecord(item)) {
-          throw new Error('Imported record must be an object')
-        }
-        const key = extractImportedCaseKey(item)
-        if (key === null) {
-          throw new Error(
-            'Imported record is missing a caseId, id, or place identifier'
-          )
-        }
-        insertUniqueRecord(map, key, item)
+    let parsedSingle: unknown
+    let isSingleJson = false
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      try {
+        parsedSingle = JSON.parse(trimmed)
+        isSingleJson = true
+      } catch {
+        isSingleJson = false
       }
-      return map
     }
-    if (isRecord(parsedSingle)) {
-      const singleKey = extractImportedCaseKey(parsedSingle)
-      if (singleKey !== null) {
-        insertUniqueRecord(map, singleKey, parsedSingle)
+
+    if (isSingleJson) {
+      validateImportedJsonDocument(trimmed)
+      if (Array.isArray(parsedSingle)) {
+        for (const item of parsedSingle) {
+          if (!isRecord(item)) {
+            throw new Error('Imported record must be an object')
+          }
+          const key = extractImportedCaseKey(item)
+          if (key === null) {
+            throw new Error(
+              'Imported record is missing a caseId, id, or place identifier'
+            )
+          }
+          insertUniqueRecord(map, key, item)
+        }
         return map
       }
-      for (const [rawKey, value] of Object.entries(parsedSingle)) {
-        if (!isRecord(value)) {
-          throw new Error(`Imported record for case "${rawKey}" must be an object`)
+      if (isRecord(parsedSingle)) {
+        const singleKey = extractImportedCaseKey(parsedSingle)
+        if (singleKey !== null) {
+          insertUniqueRecord(map, singleKey, parsedSingle)
+          return map
         }
-        const normalizedKey = rawKey.trim()
-        if (normalizedKey === '') {
-          throw new Error('Empty imported case identifier')
+        for (const [rawKey, value] of Object.entries(parsedSingle)) {
+          if (!isRecord(value)) {
+            throw new Error(`Imported record for case "${rawKey}" must be an object`)
+          }
+          const normalizedKey = rawKey.trim()
+          if (normalizedKey === '') {
+            throw new Error('Empty imported case identifier')
+          }
+          const embeddedKey = extractImportedCaseKey(value)
+          if (embeddedKey !== null && embeddedKey !== normalizedKey) {
+            throw new Error(
+              `Conflicting imported case identifiers on record ("${normalizedKey}" vs "${embeddedKey}")`
+            )
+          }
+          insertUniqueRecord(map, normalizedKey, value)
         }
-        const embeddedKey = extractImportedCaseKey(value)
-        if (embeddedKey !== null && embeddedKey !== normalizedKey) {
-          throw new Error(
-            `Conflicting imported case identifiers on record ("${normalizedKey}" vs "${embeddedKey}")`
-          )
-        }
-        insertUniqueRecord(map, normalizedKey, value)
+        return map
       }
-      return map
     }
-  }
 
-  for (const line of trimmed.split('\n')) {
-    const clean = line.trim()
-    if (clean === '') continue
-    const item: unknown = JSON.parse(clean)
-    validateImportedJsonDocument(clean)
-    if (!isRecord(item)) {
-      throw new Error('Imported record must be an object')
+    for (const line of trimmed.split('\n')) {
+      const clean = line.trim()
+      if (clean === '') continue
+      const item: unknown = JSON.parse(clean)
+      validateImportedJsonDocument(clean)
+      if (!isRecord(item)) {
+        throw new Error('Imported record must be an object')
+      }
+      const key = extractImportedCaseKey(item)
+      if (key === null) {
+        throw new Error(
+          'Imported record is missing a caseId, id, or place identifier'
+        )
+      }
+      insertUniqueRecord(map, key, item)
     }
-    const key = extractImportedCaseKey(item)
-    if (key === null) {
-      throw new Error(
-        'Imported record is missing a caseId, id, or place identifier'
-      )
-    }
-    insertUniqueRecord(map, key, item)
-  }
 
-  return map
+    return map
+  })
 }
 
 function makeNominatimProvider(options: {
@@ -771,12 +804,15 @@ export function createProviderRegistry(
   const isLocalNominatim = !isPublicHost(nominatimBaseUrl, PUBLIC_NOMINATIM_HOSTS)
   const isLocalPhoton = !isPublicHost(photonBaseUrl, PUBLIC_PHOTON_HOSTS)
 
+  const pinnedGeoNamesFile = trimNonEmpty(options.geonamesFile)
+  const hasPinnedGeoNames = pinnedGeoNamesFile !== undefined
+
   let datasetPromise: Promise<LoadedGeoNamesDataset> | undefined
   const loadDataset = () => {
     datasetPromise ??= loadGeoNamesDataset({
       cacheDir: options.cacheDir,
       userAgent,
-      pinnedFile: trimNonEmpty(options.geonamesFile)
+      pinnedFile: pinnedGeoNamesFile
     })
     return datasetPromise
   }
@@ -786,13 +822,16 @@ export function createProviderRegistry(
   const loadCountryPolygons =
     countryPolygonsPath !== undefined
       ? () => {
-          countryPolygonsPromise ??= loadPolygonFeatures(countryPolygonsPath)
+          countryPolygonsPromise ??= withFileErrorContext(
+            countryPolygonsPath,
+            () => loadPolygonFeatures(countryPolygonsPath)
+          )
           return countryPolygonsPromise
         }
       : undefined
 
   const providers: ProviderDefinition[] = [
-    ...makeGeoNamesProviders(loadDataset, loadCountryPolygons),
+    ...makeGeoNamesProviders(loadDataset, loadCountryPolygons, hasPinnedGeoNames),
     makeNominatimProvider({
       id: 'nominatim',
       zoom: 10,
@@ -873,9 +912,11 @@ export function createProviderRegistry(
   if (polygonsFile !== undefined) {
     let loadedPolygons: Promise<readonly NamedPolygonFeature[]> | undefined
     const getPolygons = () => {
-      loadedPolygons ??= loadPolygonFeatures(polygonsFile, {
-        defaultCountryCode: trimNonEmpty(options.polygonsDefaultCountry)
-      })
+      loadedPolygons ??= withFileErrorContext(polygonsFile, () =>
+        loadPolygonFeatures(polygonsFile, {
+          defaultCountryCode: trimNonEmpty(options.polygonsDefaultCountry)
+        })
+      )
       return loadedPolygons
     }
     providers.push({
@@ -890,6 +931,9 @@ export function createProviderRegistry(
           'Exact point-in-polygon containment against user-supplied GeoJSON boundaries.'
       },
       delayMs: 0,
+      prepare: async () => {
+        await getPolygons()
+      },
       lookup: async (lat, lon) => {
         const features = await getPolygons()
         const matched = features.find((feature) =>

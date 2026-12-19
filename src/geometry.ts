@@ -451,10 +451,22 @@ const ADDRESS_ID_KEYS = [
   'ID'
 ] as const
 
-function unsafeGeoJsonIdError(value: string | number): Error {
+function unsafeGeoJsonIdError(
+  value: string | number,
+  geojsonPath: string
+): Error {
   return new Error(
-    `Unsafe numeric GeoJSON feature identifier (${value}): identifiers outside JavaScript safe integer range (-9007199254740991..9007199254740991) or non-integers must be strings`
+    `Unsafe numeric GeoJSON feature identifier (${value}) in ${geojsonPath}: identifiers outside JavaScript safe integer range (-9007199254740991..9007199254740991) or non-integers must be strings`
   )
+}
+
+function parseGeoJsonText(text: string, geojsonPath: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    throw new Error(`Invalid JSON in ${geojsonPath}: ${detail}`)
+  }
 }
 
 function isSafeJsonIntegerToken(token: string): boolean {
@@ -489,7 +501,8 @@ function isSafeJsonIntegerToken(token: string): boolean {
 
 function assertNoUnsafeNumericGeoJsonIds(
   text: string,
-  propertyIdKeys: ReadonlySet<string>
+  propertyIdKeys: ReadonlySet<string>,
+  geojsonPath: string
 ): void {
   let pos = 0
   const len = text.length
@@ -589,7 +602,7 @@ function assertNoUnsafeNumericGeoJsonIds(
     if (ch === 0x2d || (ch >= 0x30 && ch <= 0x39)) {
       const token = readNumberToken()
       if (!isSafeJsonIntegerToken(token)) {
-        throw unsafeGeoJsonIdError(token)
+        throw unsafeGeoJsonIdError(token, geojsonPath)
       }
       return
     }
@@ -688,7 +701,10 @@ function assertNoUnsafeNumericGeoJsonIds(
   }
 }
 
-function parseGeoJsonIdentifierValue(value: unknown): string | undefined {
+function parseGeoJsonIdentifierValue(
+  value: unknown,
+  geojsonPath: string
+): string | undefined {
   if (typeof value === 'string' && value.trim() !== '') {
     return value.trim()
   }
@@ -696,23 +712,25 @@ function parseGeoJsonIdentifierValue(value: unknown): string | undefined {
     if (Number.isSafeInteger(value)) {
       return String(value)
     }
-    throw unsafeGeoJsonIdError(value)
+    throw unsafeGeoJsonIdError(value, geojsonPath)
   }
   return undefined
 }
 
 function readFeatureLevelId(
-  item: Readonly<Record<string, unknown>>
+  item: Readonly<Record<string, unknown>>,
+  geojsonPath: string
 ): string | undefined {
-  return parseGeoJsonIdentifierValue(item.id)
+  return parseGeoJsonIdentifierValue(item.id, geojsonPath)
 }
 
 function readIdProperty(
   props: Readonly<Record<string, unknown>>,
-  keys: readonly string[]
+  keys: readonly string[],
+  geojsonPath: string
 ): string | undefined {
   for (const key of keys) {
-    const id = parseGeoJsonIdentifierValue(props[key])
+    const id = parseGeoJsonIdentifierValue(props[key], geojsonPath)
     if (id !== undefined) {
       return id
     }
@@ -806,7 +824,7 @@ export async function loadPolygonFeatures(
   options: PolygonLoadOptions = {}
 ): Promise<NamedPolygonFeature[]> {
   const text = await readFile(geojsonPath, 'utf8')
-  const raw: unknown = JSON.parse(text)
+  const raw = parseGeoJsonText(text, geojsonPath)
   if (!isRecord(raw) || raw.type !== 'FeatureCollection' || !Array.isArray(raw.features)) {
     throw new Error(`Expected GeoJSON FeatureCollection in ${geojsonPath}`)
   }
@@ -830,7 +848,7 @@ export async function loadPolygonFeatures(
     ? [options.countryProperty]
     : ['country_code', 'COUNTRY_CODE', 'ISO_A2', 'iso_a2']
 
-  assertNoUnsafeNumericGeoJsonIds(text, new Set(idKeys))
+  assertNoUnsafeNumericGeoJsonIds(text, new Set(idKeys), geojsonPath)
 
   const features: NamedPolygonFeature[] = []
   for (const item of raw.features) {
@@ -841,8 +859,8 @@ export async function loadPolygonFeatures(
     const name = readStringProperty(props, nameKeys)
     if (name === undefined) continue
     const id =
-      readIdProperty(props, idKeys) ??
-      readFeatureLevelId(item) ??
+      readIdProperty(props, idKeys, geojsonPath) ??
+      readFeatureLevelId(item, geojsonPath) ??
       `feature_${canonicalContentHash({ name, geometry })}`
     const countryRaw =
       readStringProperty(props, countryKeys) ?? options.defaultCountryCode
@@ -858,6 +876,12 @@ export async function loadPolygonFeatures(
     })
   }
 
+  if (features.length === 0) {
+    throw new Error(
+      `No usable named Polygon or MultiPolygon features found in ${geojsonPath}`
+    )
+  }
+
   return features
 }
 
@@ -865,12 +889,12 @@ export async function loadAddressPointFeatures(
   geojsonPath: string
 ): Promise<AddressPointFeature[]> {
   const text = await readFile(geojsonPath, 'utf8')
-  const raw: unknown = JSON.parse(text)
+  const raw = parseGeoJsonText(text, geojsonPath)
   if (!isRecord(raw) || raw.type !== 'FeatureCollection' || !Array.isArray(raw.features)) {
     throw new Error(`Expected GeoJSON FeatureCollection in ${geojsonPath}`)
   }
 
-  assertNoUnsafeNumericGeoJsonIds(text, new Set(ADDRESS_ID_KEYS))
+  assertNoUnsafeNumericGeoJsonIds(text, new Set(ADDRESS_ID_KEYS), geojsonPath)
 
   const features: AddressPointFeature[] = []
   for (const item of raw.features) {
@@ -880,8 +904,8 @@ export async function loadAddressPointFeatures(
     if (pos === null) continue
     const props = isRecord(item.properties) ? item.properties : {}
     const id =
-      readIdProperty(props, ADDRESS_ID_KEYS) ??
-      readFeatureLevelId(item) ??
+      readIdProperty(props, ADDRESS_ID_KEYS, geojsonPath) ??
+      readFeatureLevelId(item, geojsonPath) ??
       `addr_${canonicalContentHash({ coordinates: pos, properties: props })}`
     features.push({
       id,

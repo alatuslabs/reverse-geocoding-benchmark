@@ -441,10 +441,22 @@ function convertLegacyV1Snapshot(raw: Record<string, unknown>): {
   const providersRaw = Array.isArray(raw.providers) ? raw.providers : []
   const caseMap = new Map<string, BenchmarkCase>()
   const providerRuns: ProviderRunArchive[] = []
+  const seenProviderIds = new Set<string>()
 
   for (const provRaw of providersRaw) {
     if (!isRecord(provRaw)) continue
-    const id = asString(provRaw.id) ?? 'unknown'
+    const rawId = asString(provRaw.id)
+    if (rawId === null) {
+      throw new Error('Legacy archive provider entry is missing a valid id')
+    }
+    const id = rawId
+    const canonicalId = id === 'cities15000' ? 'cities500-pop15k' : id
+    if (seenProviderIds.has(canonicalId)) {
+      throw new Error(
+        `Duplicate provider ID "${id}" in legacy archive; each provider may only appear once per archive`
+      )
+    }
+    seenProviderIds.add(canonicalId)
     const label = asString(provRaw.label) ?? id
     const kind = provRaw.kind === 'offline' ? 'offline' : 'hosted'
     const entriesRaw = Array.isArray(provRaw.entries) ? provRaw.entries : []
@@ -591,6 +603,7 @@ function parseV2ProviderRuns(
   rawRuns: readonly unknown[]
 ): ProviderRunArchive[] {
   const runs: ProviderRunArchive[] = []
+  const seenProviderIds = new Set<string>()
   for (const item of rawRuns) {
     if (
       !isRecord(item) ||
@@ -600,12 +613,16 @@ function parseV2ProviderRuns(
       continue
     }
     const prov = item.provider
+    const rawProviderId = asString(prov.id)
+    if (rawProviderId === null) {
+      throw new Error('Archived provider run is missing a valid provider.id')
+    }
     const supportedTasks = Array.isArray(prov.supportedTasks)
       ? prov.supportedTasks.filter(isBenchmarkTask)
       : (['country', 'municipality', 'locality', 'water_uninhabited'] as const)
     const capabilities: ProviderCapabilities = {
-      id: asString(prov.id) ?? 'unknown',
-      label: asString(prov.label) ?? asString(prov.id) ?? 'unknown',
+      id: rawProviderId,
+      label: asString(prov.label) ?? rawProviderId,
       kind: parseProviderKind(prov.kind),
       deploymentScale:
         prov.deploymentScale === 'local' ||
@@ -635,6 +652,12 @@ function parseV2ProviderRuns(
       supportedTasks,
       algorithmNote: asString(prov.algorithmNote) ?? ''
     }
+    if (seenProviderIds.has(capabilities.id)) {
+      throw new Error(
+        `Duplicate provider ID "${capabilities.id}" in run archive; each provider may only appear once per archive`
+      )
+    }
+    seenProviderIds.add(capabilities.id)
 
     const records: ProviderExecutionRecord[] = []
     const seenCaseIds = new Set<string>()
@@ -682,85 +705,104 @@ function parseV2ProviderRuns(
   return runs
 }
 
+function withArchivePath(error: unknown, absPath: string): Error {
+  const message = error instanceof Error ? error.message : String(error)
+  if (message.includes(absPath)) {
+    return error instanceof Error ? error : new Error(message)
+  }
+  return new Error(`${message} (${absPath})`)
+}
+
 export async function loadRunArchive(archivePath: string): Promise<{
   readonly archive: RunArchive
   readonly embeddedCases?: readonly BenchmarkCase[]
   readonly isLegacy: boolean
 }> {
   const absPath = resolve(archivePath)
-  const raw: unknown = JSON.parse(await readFile(absPath, 'utf8'))
-  if (!isRecord(raw)) {
-    throw new Error(`Invalid archive JSON: ${absPath}`)
+  try {
+    const text = await readFile(absPath, 'utf8')
+    let raw: unknown
+    try {
+      raw = JSON.parse(text)
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error)
+      throw new Error(`Invalid archive JSON in ${absPath}: ${detail}`)
+    }
+    if (!isRecord(raw)) {
+      throw new Error(`Invalid archive JSON: ${absPath}`)
+    }
+
+    if (isV2RunArchive(raw)) {
+      const suiteRaw = raw.suite
+      if (!isRecord(suiteRaw)) {
+        throw new Error(`Missing suite metadata in ${absPath}`)
+      }
+      const providerRunsRaw = raw.providerRuns
+      if (!Array.isArray(providerRunsRaw)) {
+        throw new Error(`Missing providerRuns array in ${absPath}`)
+      }
+      const suiteTasks = Array.isArray(suiteRaw.tasks)
+        ? suiteRaw.tasks.filter(isBenchmarkTask)
+        : (['country', 'municipality', 'locality', 'water_uninhabited'] as const)
+      const evaluatedTasks = Array.isArray(raw.evaluatedTasks)
+        ? raw.evaluatedTasks.filter(isBenchmarkTask)
+        : suiteTasks
+      const profileRaw = asString(raw.scoringProfile)
+      if (profileRaw === null || !isScoringProfile(profileRaw)) {
+        throw new Error(
+          `Archive ${absPath} is missing a valid scoringProfile (got "${String(raw.scoringProfile)}")`
+        )
+      }
+      const scoringSpecVersion = asString(raw.scoringSpecVersion)
+      if (scoringSpecVersion === null) {
+        throw new Error(
+          `Archive ${absPath} is missing scoringSpecVersion`
+        )
+      }
+
+      const archive: RunArchive = {
+        schemaVersion: String(raw.schemaVersion),
+        generatedAt: asString(raw.generatedAt) ?? new Date(0).toISOString(),
+        scoringProfile: profileRaw,
+        scoringSpecVersion,
+        evaluatedTasks,
+        suite: {
+          id: asString(suiteRaw.id) ?? 'unknown',
+          version: asString(suiteRaw.version) ?? '1.0.0',
+          collection:
+            suiteRaw.collection === 'representative' ||
+            suiteRaw.collection === 'regression'
+              ? suiteRaw.collection
+              : 'adversarial',
+          geography: asString(suiteRaw.geography) ?? 'unknown',
+          ...(asString(suiteRaw.manifestSha256) !== null
+            ? { manifestSha256: asString(suiteRaw.manifestSha256) ?? undefined }
+            : {}),
+          casesSha256: asString(suiteRaw.casesSha256) ?? '',
+          ...(asString(suiteRaw.referenceConfigSha256) !== null
+            ? {
+                referenceConfigSha256:
+                  asString(suiteRaw.referenceConfigSha256) ?? undefined
+              }
+            : {}),
+          caseCount: asNumber(suiteRaw.caseCount) ?? 0,
+          tasks: suiteTasks
+        },
+        providerRuns: parseV2ProviderRuns(providerRunsRaw)
+      }
+      return { archive, isLegacy: false }
+    }
+
+    if (Array.isArray(raw.providers)) {
+      return convertLegacyV1Snapshot(raw)
+    }
+
+    throw new Error(
+      `Unrecognized archive format in ${absPath} (expected v2 RunArchive or v1 snapshot)`
+    )
+  } catch (error) {
+    throw withArchivePath(error, absPath)
   }
-
-  if (isV2RunArchive(raw)) {
-    const suiteRaw = raw.suite
-    if (!isRecord(suiteRaw)) {
-      throw new Error(`Missing suite metadata in ${absPath}`)
-    }
-    const providerRunsRaw = raw.providerRuns
-    if (!Array.isArray(providerRunsRaw)) {
-      throw new Error(`Missing providerRuns array in ${absPath}`)
-    }
-    const suiteTasks = Array.isArray(suiteRaw.tasks)
-      ? suiteRaw.tasks.filter(isBenchmarkTask)
-      : (['country', 'municipality', 'locality', 'water_uninhabited'] as const)
-    const evaluatedTasks = Array.isArray(raw.evaluatedTasks)
-      ? raw.evaluatedTasks.filter(isBenchmarkTask)
-      : suiteTasks
-    const profileRaw = asString(raw.scoringProfile)
-    if (profileRaw === null || !isScoringProfile(profileRaw)) {
-      throw new Error(
-        `Archive ${absPath} is missing a valid scoringProfile (got "${String(raw.scoringProfile)}")`
-      )
-    }
-    const scoringSpecVersion = asString(raw.scoringSpecVersion)
-    if (scoringSpecVersion === null) {
-      throw new Error(
-        `Archive ${absPath} is missing scoringSpecVersion`
-      )
-    }
-
-    const archive: RunArchive = {
-      schemaVersion: String(raw.schemaVersion),
-      generatedAt: asString(raw.generatedAt) ?? new Date(0).toISOString(),
-      scoringProfile: profileRaw,
-      scoringSpecVersion,
-      evaluatedTasks,
-      suite: {
-        id: asString(suiteRaw.id) ?? 'unknown',
-        version: asString(suiteRaw.version) ?? '1.0.0',
-        collection:
-          suiteRaw.collection === 'representative' ||
-          suiteRaw.collection === 'regression'
-            ? suiteRaw.collection
-            : 'adversarial',
-        geography: asString(suiteRaw.geography) ?? 'unknown',
-        ...(asString(suiteRaw.manifestSha256) !== null
-          ? { manifestSha256: asString(suiteRaw.manifestSha256) ?? undefined }
-          : {}),
-        casesSha256: asString(suiteRaw.casesSha256) ?? '',
-        ...(asString(suiteRaw.referenceConfigSha256) !== null
-          ? {
-              referenceConfigSha256:
-                asString(suiteRaw.referenceConfigSha256) ?? undefined
-            }
-          : {}),
-        caseCount: asNumber(suiteRaw.caseCount) ?? 0,
-        tasks: suiteTasks
-      },
-      providerRuns: parseV2ProviderRuns(providerRunsRaw)
-    }
-    return { archive, isLegacy: false }
-  }
-
-  if (Array.isArray(raw.providers)) {
-    return convertLegacyV1Snapshot(raw)
-  }
-
-  throw new Error(
-    `Unrecognized archive format in ${absPath} (expected v2 RunArchive or v1 snapshot)`
-  )
 }
 
 export async function replayArchive(options: {

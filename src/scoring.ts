@@ -1320,6 +1320,16 @@ export function evaluateRunArchive(
   tasks: readonly BenchmarkTask[],
   scoringProfile: ScoringProfile
 ): EvaluationReport {
+  const seenProviderIds = new Set<string>()
+  for (const run of archive.providerRuns) {
+    if (seenProviderIds.has(run.provider.id)) {
+      throw new Error(
+        `Duplicate provider ID "${run.provider.id}" in evaluation archive`
+      )
+    }
+    seenProviderIds.add(run.provider.id)
+  }
+
   const activeTasks = tasks.filter((task) =>
     cases.some((item) => isCaseApplicableToTask(item, task))
   )

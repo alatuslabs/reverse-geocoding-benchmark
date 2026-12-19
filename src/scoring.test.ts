@@ -30,10 +30,12 @@ import {
   formatResultsCsv,
   writeGeoPackageExport
 } from './gis.ts'
+import { createProviderRegistry } from './providers.ts'
 import { replayArchive } from './replay.ts'
 import { formatMarkdownReport, formatTerminalReport } from './report.ts'
 import {
   citiesMatch,
+  evaluateRunArchive,
   normalizePlaceName,
   normalizeStreetName,
   scoreCaseForTask,
@@ -2244,7 +2246,9 @@ describe('boundary transects and authentic MassGIS address perturbation', () => 
     for (const tc of unsafePointCases) {
       const p = join(dir, tc.file)
       await writeFile(p, tc.json)
-      await expect(loadAddressPointFeatures(p)).rejects.toThrow(tc.expectedError)
+      await expect(loadAddressPointFeatures(p)).rejects.toThrow(
+        `${tc.expectedError} in ${p}`
+      )
     }
 
     const square =
@@ -2279,7 +2283,102 @@ describe('boundary transects and authentic MassGIS address perturbation', () => 
     for (const tc of unsafePolygonCases) {
       const p = join(dir, tc.file)
       await writeFile(p, tc.json)
-      await expect(loadPolygonFeatures(p)).rejects.toThrow(tc.expectedError)
+      await expect(loadPolygonFeatures(p)).rejects.toThrow(
+        `${tc.expectedError} in ${p}`
+      )
+    }
+  })
+
+  test('rejects point-only, empty, and malformed polygon GeoJSON files with offending paths while returning empty outside valid coverage', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'rgb-polygon-empty-'))
+    TEMP_DIRS.push(dir)
+
+    const pointOnlyPath = resolve(
+      REPO_ROOT,
+      'suites/us-ma-cambridge-somerville-addresses/source-extract.geojson'
+    )
+    await expect(loadPolygonFeatures(pointOnlyPath)).rejects.toThrow(
+      `No usable named Polygon or MultiPolygon features found in ${pointOnlyPath}`
+    )
+    const pointOnlyRegistry = createProviderRegistry({
+      cacheDir: '.cache',
+      polygonsFile: pointOnlyPath
+    })
+    const pointOnlyProvider = pointOnlyRegistry.find(
+      (provider) => provider.capabilities.id === 'local-polygons'
+    )
+    expect(pointOnlyProvider).toBeDefined()
+    if (pointOnlyProvider !== undefined) {
+      await expect(pointOnlyProvider.lookup(30, -40)).rejects.toThrow(
+        `No usable named Polygon or MultiPolygon features found in ${pointOnlyPath}`
+      )
+    }
+
+    const emptyPath = join(dir, 'empty.geojson')
+    await writeFile(
+      emptyPath,
+      JSON.stringify({ type: 'FeatureCollection', features: [] })
+    )
+    await expect(loadPolygonFeatures(emptyPath)).rejects.toThrow(
+      `No usable named Polygon or MultiPolygon features found in ${emptyPath}`
+    )
+
+    const badJsonPath = join(dir, 'malformed.geojson')
+    await writeFile(badJsonPath, '{"type": "FeatureCollection", "features": [')
+    await expect(loadPolygonFeatures(badJsonPath)).rejects.toThrow(badJsonPath)
+    await expect(loadAddressPointFeatures(badJsonPath)).rejects.toThrow(
+      badJsonPath
+    )
+
+    const validPolygonPath = join(dir, 'cambridge.geojson')
+    await writeFile(
+      validPolygonPath,
+      JSON.stringify({
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            id: 'cambridge_1',
+            geometry: {
+              type: 'Polygon',
+              coordinates: [
+                [
+                  [-71.14, 42.35],
+                  [-71.1, 42.35],
+                  [-71.1, 42.39],
+                  [-71.14, 42.39],
+                  [-71.14, 42.35]
+                ]
+              ]
+            },
+            properties: { TOWN: 'Cambridge' }
+          }
+        ]
+      })
+    )
+    const validRegistry = createProviderRegistry({
+      cacheDir: '.cache',
+      polygonsFile: validPolygonPath,
+      polygonsDefaultCountry: 'US'
+    })
+    const localPolygons = validRegistry.find(
+      (provider) => provider.capabilities.id === 'local-polygons'
+    )
+    expect(localPolygons).toBeDefined()
+    if (localPolygons !== undefined) {
+      expect(await localPolygons.lookup(42.37, -71.12)).toMatchObject({
+        status: 'ok',
+        countryCode: 'US',
+        municipality: 'Cambridge',
+        locality: 'Cambridge',
+        providerFeatureId: 'cambridge_1'
+      })
+      expect(await localPolygons.lookup(30, -40)).toEqual({
+        status: 'empty',
+        countryCode: null,
+        municipality: null,
+        locality: null
+      })
     }
   })
 })
@@ -2450,6 +2549,322 @@ describe('GIS exports (GeoJSON, CSV, atomic GeoPackage)', () => {
       ? fullGeoJson.features
       : []
     expect(fullFeatures).toHaveLength(48)
+  })
+
+  test('rejects duplicate provider IDs on replay, evaluation, and GIS exports while keeping distinct providers isolated', async () => {
+    const suite = await resolveSuite('us-ma-metro-boston-transects', REPO_ROOT)
+    const bostonCase = suite.cases.find(
+      (item) => item.id === 'boston__cambridge_1_boston_25m'
+    )
+    const cambridgeCase = suite.cases.find(
+      (item) => item.id === 'boston__cambridge_1_cambridge_25m'
+    )
+    expect(bostonCase).toBeDefined()
+    expect(cambridgeCase).toBeDefined()
+    if (bostonCase === undefined || cambridgeCase === undefined) return
+    const selectedCases = [bostonCase, cambridgeCase]
+
+    const dir = await mkdtemp(join(tmpdir(), 'rgb-dup-provider-'))
+    TEMP_DIRS.push(dir)
+
+    const photonCapabilities: ProviderCapabilities = {
+      id: 'photon',
+      label: 'Photon (Komoot)',
+      kind: 'hosted',
+      deploymentScale: 'small_sample_only',
+      configVersion: '2.0.0',
+      supportedTasks: ['municipality'],
+      algorithmNote: 'Synthetic Photon run'
+    }
+    const importedCapabilities: ProviderCapabilities = {
+      id: 'imported',
+      label: 'Imported (local)',
+      kind: 'imported',
+      deploymentScale: 'local',
+      configVersion: '2.0.0',
+      supportedTasks: ['municipality'],
+      algorithmNote: 'Synthetic imported run'
+    }
+
+    const bostonResponse = {
+      status: 'ok' as const,
+      countryCode: 'US',
+      municipality: 'Boston',
+      locality: 'Boston'
+    }
+    const cambridgeResponse = {
+      status: 'ok' as const,
+      countryCode: 'US',
+      municipality: 'Cambridge',
+      locality: 'Cambridge'
+    }
+
+    const photonRunA: ProviderRunArchive = {
+      provider: photonCapabilities,
+      records: [
+        { caseId: bostonCase.id, response: bostonResponse },
+        { caseId: cambridgeCase.id, response: bostonResponse }
+      ]
+    }
+    const photonRunB: ProviderRunArchive = {
+      provider: { ...photonCapabilities, label: 'Photon (duplicate)' },
+      records: [
+        { caseId: bostonCase.id, response: cambridgeResponse },
+        { caseId: cambridgeCase.id, response: cambridgeResponse }
+      ]
+    }
+    const importedRun: ProviderRunArchive = {
+      provider: importedCapabilities,
+      records: [
+        { caseId: bostonCase.id, response: cambridgeResponse },
+        { caseId: cambridgeCase.id, response: cambridgeResponse }
+      ]
+    }
+
+    const baseSuiteMeta: RunArchive['suite'] = {
+      id: suite.manifest.id,
+      version: suite.manifest.version,
+      collection: suite.manifest.collection,
+      geography: suite.manifest.geography,
+      manifestSha256: suite.manifestSha256,
+      casesSha256: suite.casesSha256,
+      referenceConfigSha256: suite.referenceConfigSha256,
+      caseCount: suite.cases.length,
+      tasks: ['municipality']
+    }
+
+    const duplicateArchive: RunArchive = {
+      schemaVersion: '2.0.0',
+      generatedAt: '2026-12-19T00:00:00.000Z',
+      scoringProfile: 'authoritative',
+      scoringSpecVersion: SCORING_SPEC_VERSION,
+      evaluatedTasks: ['municipality'],
+      suite: baseSuiteMeta,
+      providerRuns: [photonRunA, photonRunB]
+    }
+
+    const duplicateV2Path = join(dir, 'duplicate-v2.json')
+    await writeFile(duplicateV2Path, JSON.stringify(duplicateArchive))
+    await expect(
+      replayArchive({ archivePath: duplicateV2Path, repoRoot: REPO_ROOT })
+    ).rejects.toThrow('Duplicate provider ID "photon"')
+    await expect(
+      replayArchive({ archivePath: duplicateV2Path, repoRoot: REPO_ROOT })
+    ).rejects.toThrow(duplicateV2Path)
+
+    const missingIdV2Path = join(dir, 'missing-id-v2.json')
+    await writeFile(
+      missingIdV2Path,
+      JSON.stringify({
+        ...duplicateArchive,
+        providerRuns: [{ ...photonRunA, provider: { ...photonCapabilities, id: '   ' } }]
+      })
+    )
+    await expect(
+      replayArchive({ archivePath: missingIdV2Path, repoRoot: REPO_ROOT })
+    ).rejects.toThrow('Archived provider run is missing a valid provider.id')
+
+    const duplicateLegacyPath = join(dir, 'duplicate-legacy.json')
+    await writeFile(
+      duplicateLegacyPath,
+      JSON.stringify({
+        generatedAt: '2026-12-13T00:00:00.000Z',
+        providers: [
+          { id: 'photon', label: 'Photon A', kind: 'hosted', entries: [] },
+          { id: 'photon', label: 'Photon B', kind: 'hosted', entries: [] }
+        ]
+      })
+    )
+    await expect(
+      replayArchive({ archivePath: duplicateLegacyPath, repoRoot: REPO_ROOT })
+    ).rejects.toThrow('Duplicate provider ID "photon"')
+    await expect(
+      replayArchive({ archivePath: duplicateLegacyPath, repoRoot: REPO_ROOT })
+    ).rejects.toThrow(duplicateLegacyPath)
+
+    const aliasLegacyPath = join(dir, 'alias-legacy.json')
+    await writeFile(
+      aliasLegacyPath,
+      JSON.stringify({
+        generatedAt: '2026-12-13T00:00:00.000Z',
+        providers: [
+          { id: 'cities15000', label: 'GeoNames 15k', kind: 'offline', entries: [] },
+          { id: 'cities500-pop15k', label: 'GeoNames 500 >=15k', kind: 'offline', entries: [] }
+        ]
+      })
+    )
+    await expect(
+      replayArchive({ archivePath: aliasLegacyPath, repoRoot: REPO_ROOT })
+    ).rejects.toThrow('Duplicate provider ID "cities500-pop15k"')
+
+    const missingIdLegacyPath = join(dir, 'missing-id-legacy.json')
+    await writeFile(
+      missingIdLegacyPath,
+      JSON.stringify({
+        generatedAt: '2026-12-13T00:00:00.000Z',
+        providers: [{ id: '', label: 'Missing', kind: 'hosted', entries: [] }]
+      })
+    )
+    await expect(
+      replayArchive({ archivePath: missingIdLegacyPath, repoRoot: REPO_ROOT })
+    ).rejects.toThrow('Legacy archive provider entry is missing a valid id')
+
+    expect(() =>
+      evaluateRunArchive(
+        duplicateArchive,
+        selectedCases,
+        ['municipality'],
+        'authoritative'
+      )
+    ).toThrow('Duplicate provider ID "photon"')
+
+    const distinctArchive: RunArchive = {
+      ...duplicateArchive,
+      providerRuns: [photonRunA, importedRun]
+    }
+    const distinctReport = evaluateRunArchive(
+      distinctArchive,
+      selectedCases,
+      ['municipality'],
+      'authoritative'
+    )
+
+    const duplicateReport = {
+      ...distinctReport,
+      providerRuns: [photonRunA, photonRunB]
+    }
+    expect(() => formatResultsCsv(duplicateReport)).toThrow(
+      'Duplicate provider ID "photon"'
+    )
+    expect(() => buildGeoJsonFeatureCollection(duplicateReport)).toThrow(
+      'Duplicate provider ID "photon"'
+    )
+    const rejectedGpkgPath = join(dir, 'rejected.gpkg')
+    await expect(
+      writeGeoPackageExport(rejectedGpkgPath, duplicateReport)
+    ).rejects.toThrow('Duplicate provider ID "photon"')
+
+    const expectedKeyOutcomes = new Map<
+      string,
+      { readonly returned: string; readonly outcome: string }
+    >([
+      [
+        `photon::${bostonCase.id}`,
+        { returned: 'Boston', outcome: 'correct' }
+      ],
+      [
+        `photon::${cambridgeCase.id}`,
+        { returned: 'Boston', outcome: 'incorrect' }
+      ],
+      [
+        `imported::${bostonCase.id}`,
+        { returned: 'Cambridge', outcome: 'incorrect' }
+      ],
+      [
+        `imported::${cambridgeCase.id}`,
+        { returned: 'Cambridge', outcome: 'correct' }
+      ]
+    ])
+
+    const csvLines = formatResultsCsv(distinctReport)
+      .split('\n')
+      .filter((line) => line.trim() !== '')
+    expect(csvLines).toHaveLength(5)
+    const headers = (csvLines[0] ?? '').split(',')
+    const caseIdx = headers.indexOf('case_id')
+    const providerIdx = headers.indexOf('provider_id')
+    const returnedIdx = headers.indexOf('returned_municipality')
+    const outcomeIdx = headers.indexOf('municipality_outcome')
+    const seenCsvKeys = new Set<string>()
+    for (const line of csvLines.slice(1)) {
+      const cells = line.split(',')
+      const key = `${cells[providerIdx] ?? ''}::${cells[caseIdx] ?? ''}`
+      seenCsvKeys.add(key)
+      const expected = expectedKeyOutcomes.get(key)
+      expect(expected).toBeDefined()
+      if (expected !== undefined) {
+        expect({
+          returned: cells[returnedIdx],
+          outcome: cells[outcomeIdx]
+        }).toEqual(expected)
+      }
+    }
+    expect(seenCsvKeys.size).toBe(4)
+
+    const geojson = buildGeoJsonFeatureCollection(distinctReport)
+    const features = Array.isArray(geojson.features) ? geojson.features : []
+    expect(features).toHaveLength(4)
+    const seenGeoJsonKeys = new Set<string>()
+    for (const feature of features) {
+      if (
+        typeof feature !== 'object' ||
+        feature === null ||
+        !('properties' in feature) ||
+        typeof feature.properties !== 'object' ||
+        feature.properties === null
+      ) {
+        throw new Error('Expected GeoJSON feature properties object')
+      }
+      const props = feature.properties
+      const providerId =
+        'provider_id' in props ? String(props.provider_id) : ''
+      const caseId = 'case_id' in props ? String(props.case_id) : ''
+      const returned =
+        'returned_municipality' in props
+          ? String(props.returned_municipality)
+          : ''
+      const outcome =
+        'municipality_outcome' in props
+          ? String(props.municipality_outcome)
+          : ''
+      const key = `${providerId}::${caseId}`
+      seenGeoJsonKeys.add(key)
+      const expected = expectedKeyOutcomes.get(key)
+      expect(expected).toBeDefined()
+      if (expected !== undefined) {
+        expect({ returned, outcome }).toEqual(expected)
+      }
+    }
+    expect(seenGeoJsonKeys.size).toBe(4)
+
+    const validGpkgPath = join(dir, 'distinct.gpkg')
+    await writeGeoPackageExport(validGpkgPath, distinctReport)
+    const db = new Database(validGpkgPath, { readonly: true })
+    try {
+      const rows = db
+        .query(
+          'SELECT provider_id, case_id, returned_municipality, municipality_outcome FROM benchmark_results'
+        )
+        .all()
+      expect(rows).toHaveLength(4)
+      const seenGpkgKeys = new Set<string>()
+      for (const row of rows) {
+        if (typeof row !== 'object' || row === null) {
+          throw new Error('Expected SQLite row object')
+        }
+        const providerId =
+          'provider_id' in row ? String(row.provider_id) : ''
+        const caseId = 'case_id' in row ? String(row.case_id) : ''
+        const returned =
+          'returned_municipality' in row
+            ? String(row.returned_municipality)
+            : ''
+        const outcome =
+          'municipality_outcome' in row
+            ? String(row.municipality_outcome)
+            : ''
+        const key = `${providerId}::${caseId}`
+        seenGpkgKeys.add(key)
+        const expected = expectedKeyOutcomes.get(key)
+        expect(expected).toBeDefined()
+        if (expected !== undefined) {
+          expect({ returned, outcome }).toEqual(expected)
+        }
+      }
+      expect(seenGpkgKeys.size).toBe(4)
+    } finally {
+      db.close()
+    }
   })
 })
 
