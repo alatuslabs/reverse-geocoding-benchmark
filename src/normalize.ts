@@ -128,15 +128,19 @@ export function normalizeOsmResponse(
   }
 
   const municipality =
-    asNonEmptyString(address.municipality) ??
     asNonEmptyString(address.city) ??
     asNonEmptyString(address.town) ??
     asNonEmptyString(address.village) ??
+    asNonEmptyString(address.municipality) ??
+    asNonEmptyString(address.borough) ??
+    asNonEmptyString(address.city_district) ??
     null
   const locality =
     asNonEmptyString(address.city) ??
     asNonEmptyString(address.town) ??
     asNonEmptyString(address.village) ??
+    asNonEmptyString(address.hamlet) ??
+    asNonEmptyString(address.suburb) ??
     asNonEmptyString(address.municipality) ??
     null
   const countryCode = asCountryCode(address.country_code)
@@ -155,7 +159,8 @@ export function normalizeOsmResponse(
     sublocality:
       asNonEmptyString(address.suburb) ??
       asNonEmptyString(address.neighbourhood) ??
-      asNonEmptyString(address.city_district)
+      asNonEmptyString(address.city_district) ??
+      asNonEmptyString(address.quarter)
   })
 
   if (
@@ -296,15 +301,20 @@ export function normalizePhotonResponse(
   }
 }
 
-const OFFSHORE_OR_WATER_RE =
-  /\b(ocean|offshore|international waters|high seas|english channel|north sea|mediterranean sea|arabian sea|caribbean sea|baltic sea|tasman sea|coral sea|south china sea|bering sea|red sea|black sea|pacific|atlantic|indian ocean|arctic ocean|southern ocean)\b/i
+const MARINE_LOCALITY_RE =
+  /^((north |south |east |west |central |equatorial )?(pacific|atlantic|indian|arctic|southern) ocean|(mediterranean|caribbean|arabian|baltic|tasman|coral|south china|east china|bering|red|black|north|norwegian|philippine|weddell|ross|sargasso) sea|english channel|international waters|high seas|offshore)$/i
+
+const WATER_DESCRIPTION_RE =
+  /\b(ocean|sea|body of water|international waters|high seas|strait|channel|gulf|bay)\b/i
+
+const LAND_DESCRIPTION_RE =
+  /\b(city|town|village|municipality|county|state|province|island|settlement|resort|borough)\b/i
 
 function isBigDataCloudWaterPayload(
   body: Record<string, unknown>,
   locality: string | null
 ): boolean {
   if (locality === null) return true
-  if (OFFSHORE_OR_WATER_RE.test(locality)) return true
   if (isRecord(body.localityInfo) && Array.isArray(body.localityInfo.informative)) {
     for (const item of body.localityInfo.informative) {
       if (!isRecord(item)) continue
@@ -314,13 +324,14 @@ function isBigDataCloudWaterPayload(
         name !== null &&
         name.toLowerCase() === locality.toLowerCase() &&
         desc !== null &&
-        /\b(ocean|sea|water|offshore|channel|strait)\b/i.test(desc)
+        WATER_DESCRIPTION_RE.test(desc) &&
+        !LAND_DESCRIPTION_RE.test(desc)
       ) {
         return true
       }
     }
   }
-  return false
+  return MARINE_LOCALITY_RE.test(locality.trim())
 }
 
 export function normalizeBigDataCloudResponse(
@@ -330,13 +341,35 @@ export function normalizeBigDataCloudResponse(
   if (!isRecord(body)) {
     return errorResponse('malformed', 'Unexpected JSON shape', body)
   }
-  if (typeof body.status === 'number' && body.status >= 400) {
+  if (typeof body.status === 'number' && body.status !== 200) {
     const message =
-      asNonEmptyString(body.description) ?? `BigDataCloud error ${body.status}`
+      asNonEmptyString(body.description) ??
+      asNonEmptyString(body.message) ??
+      `BigDataCloud error ${body.status}`
     return errorResponse('unavailable', message, body)
   }
-  if (typeof body.description === 'string' && typeof body.latitude !== 'number') {
-    return errorResponse('unavailable', body.description, body)
+  if (typeof body.error === 'string' || isRecord(body.error)) {
+    const message =
+      typeof body.error === 'string'
+        ? asNonEmptyString(body.error) ?? 'BigDataCloud API error'
+        : asNonEmptyString(body.error.message) ??
+          asNonEmptyString(body.error.description) ??
+          'BigDataCloud API error'
+    return errorResponse('unavailable', message, body)
+  }
+  if (typeof body.message === 'string') {
+    return errorResponse(
+      'unavailable',
+      asNonEmptyString(body.message) ?? 'BigDataCloud API error',
+      body
+    )
+  }
+  if (typeof body.description === 'string') {
+    return errorResponse(
+      'unavailable',
+      asNonEmptyString(body.description) ?? 'BigDataCloud API error',
+      body
+    )
   }
   if (
     typeof body.latitude !== 'number' ||
@@ -354,6 +387,7 @@ export function normalizeBigDataCloudResponse(
   const city = asNonEmptyString(body.city)
   const locality = asNonEmptyString(body.locality)
   const countryCode = asCountryCode(body.countryCode)
+  const countryName = asNonEmptyString(body.countryName)
   const postalCode = asNonEmptyString(body.postcode)
   const admin1 = asNonEmptyString(body.principalSubdivision)
 
@@ -383,17 +417,31 @@ export function normalizeBigDataCloudResponse(
   const note =
     locality !== null && locality !== city ? `locality: ${locality}` : undefined
 
-  // Only treat as validated empty/open-water when every land/admin/postal field is absent
-  // and any remaining locality string is absent or an explicit offshore/ocean region.
   if (
     city === null &&
     countryCode === null &&
+    countryName === null &&
     postalCode === null &&
     adminHierarchy === undefined &&
-    !hasAdminEntries &&
-    isBigDataCloudWaterPayload(body, locality)
+    !hasAdminEntries
   ) {
-    return emptyResponse(body, note)
+    const hasRecognizableEnvelope =
+      typeof body.city === 'string' &&
+      typeof body.countryCode === 'string' &&
+      typeof body.locality === 'string' &&
+      isRecord(body.localityInfo) &&
+      Array.isArray(body.localityInfo.administrative) &&
+      Array.isArray(body.localityInfo.informative)
+    if (!hasRecognizableEnvelope) {
+      return errorResponse(
+        'malformed',
+        'BigDataCloud response missing localityInfo schema fields',
+        body
+      )
+    }
+    if (isBigDataCloudWaterPayload(body, locality)) {
+      return emptyResponse(body, note)
+    }
   }
 
   // BigDataCloud's free reverse-geocode-client endpoint echoes the query coordinates verbatim
@@ -441,7 +489,11 @@ export function normalizeOndeResponse(
   const country = isRecord(props.country) ? props.country : null
   const countryCode =
     country !== null ? asCountryCode(country.code) : null
-  const admin1 = asNonEmptyString(props.region)
+  const region = isRecord(props.region) ? props.region : null
+  const admin1 =
+    region !== null
+      ? asNonEmptyString(region.name)
+      : asNonEmptyString(props.region)
   const distanceKm = asFiniteNumber(props.distanceKm)
   const featureId = asNonEmptyString(props.id) ?? asNonEmptyString(first.id)
   const returned = extractGeoJsonPoint(first.geometry)
@@ -463,9 +515,9 @@ export function normalizeOndeResponse(
 
 /**
  * Normalizes Google Maps Geocoding reverse responses.
- * Street, house number, and postal code are extracted strictly from the top
- * candidate (`results[0]`) so components from different address candidates are
- * never combined into a synthetic address.
+ * All fields are extracted strictly from the top candidate (`results[0]`) so
+ * components from different candidates are never combined across jurisdictions
+ * or addresses.
  */
 export function normalizeGoogleResponse(
   body: unknown,
@@ -499,6 +551,14 @@ export function normalizeGoogleResponse(
   let street: string | null = null
   let houseNumber: string | null = null
   let postalCode: string | null = null
+  let locality: string | null = null
+  let postalTown: string | null = null
+  let admin1: string | null = null
+  let admin2: string | null = null
+  let admin3: string | null = null
+  let sublocalityLevel1: string | null = null
+  let sublocalityGeneric: string | null = null
+  let countryCode: string | null = null
 
   for (const component of top.address_components) {
     if (!isRecord(component) || !Array.isArray(component.types)) continue
@@ -514,50 +574,33 @@ export function normalizeGoogleResponse(
     if (postalCode === null && types.includes('postal_code')) {
       postalCode = asNonEmptyString(component.long_name)
     }
-  }
-
-  let locality: string | null = null
-  let postalTown: string | null = null
-  let admin1: string | null = null
-  let admin2: string | null = null
-  let admin3: string | null = null
-  let sublocality: string | null = null
-  let countryCode: string | null = null
-
-  for (const item of body.results) {
-    if (!isRecord(item) || !Array.isArray(item.address_components)) continue
-    for (const component of item.address_components) {
-      if (!isRecord(component) || !Array.isArray(component.types)) continue
-      const types = component.types.filter(
-        (type): type is string => typeof type === 'string'
-      )
-      if (locality === null && types.includes('locality')) {
-        locality = asNonEmptyString(component.long_name)
-      }
-      if (postalTown === null && types.includes('postal_town')) {
-        postalTown = asNonEmptyString(component.long_name)
-      }
-      if (admin1 === null && types.includes('administrative_area_level_1')) {
-        admin1 = asNonEmptyString(component.long_name)
-      }
-      if (admin2 === null && types.includes('administrative_area_level_2')) {
-        admin2 = asNonEmptyString(component.long_name)
-      }
-      if (admin3 === null && types.includes('administrative_area_level_3')) {
-        admin3 = asNonEmptyString(component.long_name)
-      }
-      if (
-        sublocality === null &&
-        (types.includes('sublocality_level_1') || types.includes('sublocality'))
-      ) {
-        sublocality = asNonEmptyString(component.long_name)
-      }
-      if (countryCode === null && types.includes('country')) {
-        countryCode = asCountryCode(component.short_name)
-      }
+    if (locality === null && types.includes('locality')) {
+      locality = asNonEmptyString(component.long_name)
+    }
+    if (postalTown === null && types.includes('postal_town')) {
+      postalTown = asNonEmptyString(component.long_name)
+    }
+    if (admin1 === null && types.includes('administrative_area_level_1')) {
+      admin1 = asNonEmptyString(component.long_name)
+    }
+    if (admin2 === null && types.includes('administrative_area_level_2')) {
+      admin2 = asNonEmptyString(component.long_name)
+    }
+    if (admin3 === null && types.includes('administrative_area_level_3')) {
+      admin3 = asNonEmptyString(component.long_name)
+    }
+    if (sublocalityLevel1 === null && types.includes('sublocality_level_1')) {
+      sublocalityLevel1 = asNonEmptyString(component.long_name)
+    }
+    if (sublocalityGeneric === null && types.includes('sublocality')) {
+      sublocalityGeneric = asNonEmptyString(component.long_name)
+    }
+    if (countryCode === null && types.includes('country')) {
+      countryCode = asCountryCode(component.short_name)
     }
   }
 
+  const sublocality = sublocalityLevel1 ?? sublocalityGeneric
   const formattedAddress = asNonEmptyString(top.formatted_address)
   const providerFeatureId = asNonEmptyString(top.place_id)
   const topTypes = Array.isArray(top.types)
@@ -573,7 +616,8 @@ export function normalizeGoogleResponse(
     }
   }
 
-  const city = locality ?? postalTown
+  const municipality = locality ?? postalTown ?? admin3
+  const localityValue = locality ?? postalTown ?? sublocality ?? admin3
   const adminHierarchy = buildAdminHierarchy({
     admin1,
     admin2,
@@ -584,8 +628,8 @@ export function normalizeGoogleResponse(
   return {
     status: 'ok',
     countryCode,
-    municipality: city,
-    locality: city,
+    municipality,
+    locality: localityValue,
     ...(adminHierarchy !== undefined ? { adminHierarchy } : {}),
     ...(postalCode !== null ? { postalCode } : {}),
     ...(street !== null ? { street } : {}),
@@ -638,8 +682,8 @@ export function normalizeMapboxResponse(
     (place !== null ? asNonEmptyString(place.name) : null) ??
     (featureType === 'place' ? asNonEmptyString(props.name) : null)
   const locality =
-    municipality ??
-    (localityCtx !== null ? asNonEmptyString(localityCtx.name) : null)
+    (localityCtx !== null ? asNonEmptyString(localityCtx.name) : null) ??
+    municipality
   const countryCode =
     (country !== null ? asCountryCode(country.country_code) : null) ??
     (featureType === 'country' ? asCountryCode(props.country_code) : null)
@@ -714,18 +758,16 @@ export function normalizeGeoapifyResponse(
   }
 
   const props = first.properties
-  const municipality =
-    asNonEmptyString(props.municipality) ??
-    asNonEmptyString(props.city) ??
-    asNonEmptyString(props.town) ??
-    asNonEmptyString(props.village) ??
-    null
+  const city = asNonEmptyString(props.city)
+  const town = asNonEmptyString(props.town)
+  const village = asNonEmptyString(props.village)
+  const rawMunicipality = asNonEmptyString(props.municipality)
+  const suburb = asNonEmptyString(props.suburb)
+  const district = asNonEmptyString(props.district)
+
+  const municipality = city ?? town ?? village ?? rawMunicipality ?? null
   const locality =
-    asNonEmptyString(props.city) ??
-    asNonEmptyString(props.town) ??
-    asNonEmptyString(props.village) ??
-    asNonEmptyString(props.municipality) ??
-    null
+    city ?? town ?? village ?? suburb ?? district ?? rawMunicipality ?? null
   const countryCode = asCountryCode(props.country_code)
   const postalCode = asNonEmptyString(props.postcode)
   const street = asNonEmptyString(props.street)
@@ -737,7 +779,8 @@ export function normalizeGeoapifyResponse(
   const adminHierarchy = buildAdminHierarchy({
     admin1: asNonEmptyString(props.state),
     admin2: asNonEmptyString(props.county),
-    sublocality: asNonEmptyString(props.suburb) ?? asNonEmptyString(props.district)
+    admin3: rawMunicipality,
+    sublocality: suburb ?? district
   })
 
   const note =

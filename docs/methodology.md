@@ -8,29 +8,36 @@ Reverse geocoders serve different geographic use cases. A service built for city
 
 The runner scores nine tasks independently:
 
-1. **`country`**: Exact match on ISO 3166-1 alpha-2 country code. Mismatches are counted as cross-border errors.
+1. **`country`**: Exact match on ISO 3166-1 alpha-2 country code. Mismatches count as cross-border errors.
 2. **`admin_hierarchy`**: Match on expected administrative levels (`admin1`, `admin2`, `admin3`). Summaries report both full-hierarchy match and per-level accuracy (`byAdminLevel`).
-3. **`municipality`**: Match against the legal municipal jurisdiction at the coordinate. When cases include `boundary_distance_m`, results are also grouped by measured boundary distance.
+3. **`municipality`**: Match against the legal municipal jurisdiction at the coordinate. When cases include `boundary_distance_m`, summaries also group results by measured boundary distance.
 4. **`locality`**: Match against the everyday or curated settlement name. If a provider returns the expected name in another hierarchy field (such as `admin1`, `admin3`, or `sublocality`), the entry sets `hierarchyMismatch: true`.
-5. **`postal_code`**: Exact match after uppercasing and removing spaces and hyphens. When a case expects a country code, returning a conflicting country is `incorrect` and omitting the country code is `abstention`.
-6. **`street`**: Match after Unicode normalization and common English street-suffix expansion (`St` to `Street`, `Ave` to `Avenue`, `Rd` to `Road`). Requires matching expected country and municipality; conflicting jurisdiction is `incorrect` and missing jurisdiction is `abstention`.
-7. **`address`**: Evaluated on exact authoritative address points (`0m`). Preserves all valid `(houseNumber, street)` combinations co-located at the reference coordinate (`expected_valid_addresses`). Requires matching expected country and municipality (missing jurisdiction is `abstention`, conflicting jurisdiction is `incorrect`). Returning one valid house number or a multi-number list where every number is valid at the reference point (such as `23;25` for a `{23, 25}` duplex) is `correct`. Partial multi-number overlaps and spanning ranges are counted as `ambiguousAddress` (`incorrect`, `wrongBuilding: false`), distinct from genuinely wrong buildings (`wrongBuilding: true`) and street-only omissions (`abstention` with `streetMatched: true`).
-8. **`address_recovery`**: Evaluated separately on perturbed coordinates (`>0m`) displaced from an authoritative address point. Measures how often a provider recovers the original address under positional noise without claiming the displaced coordinate legally belongs to that address or municipality.
-9. **`water_uninhabited`**: Passes only when the provider returns a validated `status: "empty"` and every geographic field is absent. Imported records require an explicit `status: "empty"`; records with no geographic fields and no status are `malformed`, and records with `status: "error"` or `"timeout"` are `unavailable`.
+5. **`postal_code`**: Exact match after uppercasing and removal of spaces and hyphens.
+6. **`street`**: Match after Unicode normalization and common English street-suffix expansion (`St` to `Street`, `Ave` to `Avenue`, `Rd` to `Road`).
+7. **`address`**: Evaluated on exact authoritative address points (`0m`). Each case keeps all valid `(houseNumber, street)` pairs co-located at the reference coordinate (`expected_valid_addresses`). A response with one valid house number or a multi-number list where every number is valid at the reference point (such as `23;25` for a `{23, 25}` duplex) is `correct`. Partial multi-number overlaps and spanning ranges count as `ambiguousAddress` (`incorrect`, `wrongBuilding: false`). These stay separate from wrong buildings (`wrongBuilding: true`) and street-only omissions (`abstention` with `streetMatched: true`).
+8. **`address_recovery`**: Evaluated separately on perturbed coordinates (`>0m`) displaced from an authoritative address point. Measures how often a provider recovers the original address under positional noise without a claim that the displaced coordinate legally belongs to that address or municipality.
+9. **`water_uninhabited`**: Passes only when the provider returns a validated `status: "empty"` and every geographic field is absent. Imported records require an explicit `status: "empty"`. Records with no geographic fields and no status are `malformed`, and records with `status: "error"` or `"timeout"` are `unavailable`.
+
+Uniform jurisdiction checks apply across tasks:
+
+- When a case specifies an expected country code, `municipality`, `locality`, `admin_hierarchy`, `postal_code`, `street`, `address`, and `address_recovery` mark a conflicting country code as `incorrect` and an omitted country code as `abstention`.
+- `street`, `address`, and `address_recovery` require `response.municipality` to match the expected municipality and never fall back to `response.locality`. A missing `municipality` is `abstention`, and a conflicting `municipality` is `incorrect`.
 
 ## Provider extraction rules and displacement metrics
 
-Because reverse geocoders expose different administrative schemas, scores depend on the extraction mapping as well as the underlying data. Every provider declares a versioned `extractionRuleVersion` and `extractionRule` in its archived `ProviderCapabilities`:
+Because reverse geocoders expose different administrative schemas, scores depend on the extraction mapping and the underlying data. Every provider declares a versioned `extractionRuleVersion` and `extractionRule` in its archived `ProviderCapabilities`:
 
-| Provider | Primary extraction rule (`v2.1.0`) | Coordinates & displacement |
+| Provider | Primary extraction rule (`v2.2.0`) | Coordinates and displacement |
 | --- | --- | --- |
-| `nominatim` (`zoom=10`), `nominatim-address` (`zoom=18`) | `municipality` from `address.city\|town\|village\|municipality\|borough\|city_district\|state`; `locality` from `address.city\|town\|village\|hamlet\|suburb`; `street` from `address.road`; `houseNumber` from `address.house_number` | Uses returned OSM feature `lat`/`lon` |
-| `photon` | `municipality` from `properties.city` (or `properties.name` when `osm_value` is `city\|town\|village`); `street` from `properties.street`; `houseNumber` from `properties.housenumber` | Uses returned GeoJSON feature coordinates |
-| `bigdatacloud` | Preserves distinct entities: `municipality` from `city`, `locality` from `locality`, `admin1` from `principalSubdivision`, `admin2` from `adminLevel=6`, `admin3` from most-specific `adminLevel=8` | Free client endpoint echoes query coordinates verbatim; marked `coordinatesEchoed: true` and excluded from displacement metrics and GIS vectors |
-| `google` | Extracts `street_number`, `route`, and `postal_code` strictly from `results[0]`; `municipality` from `locality\|postal_town\|administrative_area_level_2\|administrative_area_level_1` | Uses `results[0].geometry.location` |
-| `mapbox` | `municipality` from `context.place.name`; `locality` from `context.locality.name\|context.place.name`; `street` from `context.street.name`; `houseNumber` from `context.address.address_number` | Uses `features[0].geometry.coordinates` |
-| `geoapify` | `municipality` from `properties.city\|town\|village\|municipality\|county`; `street` from `properties.street`; `houseNumber` from `properties.housenumber` | Uses `features[0].geometry.coordinates` |
-| `onde` | `municipality` and `locality` from `properties.name`; `countryCode` from `properties.country.code`; `admin1` from `properties.region.name` | Uses returned GeoJSON feature coordinates |
+| `nominatim` (`zoom=10`), `nominatim-address` (`zoom=18`), `locationiq` (`zoom=10`), `locationiq-address` (`zoom=18`) | `municipality` from `address.city\|town\|village\|municipality\|borough\|city_district`, `locality` from `address.city\|town\|village\|hamlet\|suburb\|municipality`, `street` from `address.road\|pedestrian\|footway`, `houseNumber` from `address.house_number` | Uses returned OSM feature `lat` and `lon` |
+| `photon` | `municipality` and `locality` from `properties.city` (or `properties.name` when `osm_value` is `city\|town\|village`), `street` from `properties.street`, `houseNumber` from `properties.housenumber` | Uses returned GeoJSON feature coordinates |
+| `bigdatacloud` | `municipality` from `city`, `locality` from `locality`, `admin1` from `principalSubdivision`, `admin2` from `adminLevel=6`, `admin3` from most-specific `adminLevel=8` | Free client endpoint echoes query coordinates verbatim. The runner marks it `coordinatesEchoed: true` and excludes it from displacement metrics and GIS vectors |
+| `google` | Extracts all fields strictly from `results[0]` (never combines components across candidate entries): `municipality` from `locality\|postal_town\|administrative_area_level_3`, `locality` from `locality\|postal_town\|sublocality_level_1\|sublocality\|administrative_area_level_3`, `street` from `route`, `houseNumber` from `street_number`, `postalCode` from `postal_code` | Uses `results[0].geometry.location` |
+| `mapbox` | `municipality` from `context.place.name` (or `properties.name` when `feature_type=place`), `locality` from `context.locality.name` with fallback to `municipality`, `street` from `context.street.name\|context.address.street_name` (or `properties.name` when `feature_type=street`), `houseNumber` from `context.address.address_number` | Uses `features[0].geometry.coordinates` |
+| `geoapify` | `municipality` from `properties.city\|town\|village\|municipality`, `locality` from `properties.city\|town\|village\|suburb\|district\|municipality`, `street` from `properties.street`, `houseNumber` from `properties.housenumber` | Uses `features[0].geometry.coordinates` |
+| `onde` | `municipality` and `locality` from `properties.name`, `countryCode` from `properties.country.code`, `admin1` from `properties.region.name` | Uses returned GeoJSON feature coordinates |
+
+For `bigdatacloud`, an open-water `empty` status requires a complete `localityInfo` response envelope with no error fields, no country or administrative entries, and one of three conditions: an empty `locality`, a water-body `informative` entry, or an exact marine region name. Coastal settlements such as `Ocean City` never pass open-water checks.
 
 When a provider (or the legacy `results/2026-12-13.json` snapshot) exposes only one city label, comparing its `municipality` and `locality` scores evaluates that single label against two reference definitions rather than two independent returned entities.
 
@@ -72,21 +79,25 @@ Once a benchmark suite guides fixes to a geocoder, treat subsequent runs of that
 
 ## Boundary transects
 
-The `generate-transects` command sorts input polygons canonically and creates paired test points on opposite sides of shared polygon boundaries at configurable nominal offsets (default: 10, 25, 50, 100, 250, and 1,000 meters).
+The `generate-transects` command sorts input polygons canonically and creates paired test points on opposite sides of shared polygon boundaries at configurable nominal offsets (default: 10, 25, 50, 100, 250, and 1,000 meters). It checks both outer rings and interior hole rings so enclave municipal boundaries generate paired transects regardless of polygon order.
 
 For each candidate boundary edge:
 
-1. Find the longest overlapping sub-segment shared with a neighboring polygon edge within 0.5 meters along both endpoints, requiring nonzero shared length (`>= minSegmentLengthM`, floored at 2m). Single-vertex contacts and gapped polygons are rejected regardless of input polygon order.
+1. Find the longest overlapping sub-segment shared with a neighboring polygon edge within 0.5 meters along both endpoints. The shared length must be nonzero (`>= minSegmentLengthM`, floored at 2m). The generator rejects single-vertex contacts and gapped polygons regardless of input polygon order.
 2. Skip any requested offset less than or equal to `--uncertainty`.
 3. Verify with point-in-polygon containment that each point falls strictly inside its target polygon and outside every other polygon in the dataset.
-4. Measure the actual distance from each point to its polygon boundary with `distanceToGeometryBoundaryMeters`. Reject points whose measured distance is not within 85% to 115% of the nominal offset or does not exceed `--uncertainty`, and record the measured distance in `boundary_distance_m`.
+4. Measure the actual distance from each point to its polygon boundary with `distanceToGeometryBoundaryMeters`. Reject points whose measured distance is not within 85% to 115% of the nominal offset or does not exceed `--uncertainty`. Record the measured distance in `boundary_distance_m`.
 
 ## Address perturbation
 
-The `generate-perturbations` command groups all valid authoritative address records by coordinate before sampling, retains every valid `(houseNumber, street)` combination at each location, sorts groups canonically so input record order cannot change output, classifies placement metadata (`BC` building centroid, `BEP` building entry point, `PC` parcel centroid), optionally measures distance to municipal boundaries (`--municipalities`) and flags points within 5m as `boundary_sensitive`, and emits:
+The `generate-perturbations` command groups all valid authoritative address records by coordinate before sampling. It retains every valid `(houseNumber, street)` combination at each location and sorts groups canonically so input record order cannot change output.
 
-- Exact `0m` cases carrying `expected_*` and `expected_valid_addresses` columns for `address`, `street`, `postal_code`, `municipality`, and `country`.
-- Displaced `>0m` cases carrying `recovery_*` and `recovery_valid_addresses` columns for the separate `address_recovery` task.
+The generator rejects co-located groups that have conflicting municipalities or conflicting postal codes rather than merging them. It selects `centroidType` and coordinates canonically independent of input record order. For LINZ inputs, `town_city` takes precedence over `suburb_locality`.
+
+The generator classifies placement metadata (`BC` building centroid, `BEP` building entry point, `PC` parcel centroid). When `--municipalities` is passed, it measures distance to municipal boundaries and flags points within 5m as `boundary_sensitive`. It emits two sets of cases:
+
+- Exact `0m` cases with `expected_*` and `expected_valid_addresses` columns for `address`, `street`, `postal_code`, `municipality`, and `country`.
+- Displaced `>0m` cases with `recovery_*` and `recovery_valid_addresses` columns for the separate `address_recovery` task.
 
 ## Reproducibility and verified replay
 

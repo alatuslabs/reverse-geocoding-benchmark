@@ -13,6 +13,7 @@ import {
   type BenchmarkCase,
   type BenchmarkTask,
   type EvaluationReport,
+  type LoadedSuite,
   type NormalizedResponse,
   type ProviderCapabilities,
   type ProviderExecutionRecord,
@@ -297,6 +298,18 @@ function parseV2ProviderRuns(
         ? r.status
         : 'malformed'
       const adminRaw = isRecord(r.adminHierarchy) ? r.adminHierarchy : undefined
+      const admin1 = adminRaw !== undefined ? asString(adminRaw.admin1) : null
+      const admin2 = adminRaw !== undefined ? asString(adminRaw.admin2) : null
+      const admin3 = adminRaw !== undefined ? asString(adminRaw.admin3) : null
+      const admin4 = adminRaw !== undefined ? asString(adminRaw.admin4) : null
+      const sublocality =
+        adminRaw !== undefined ? asString(adminRaw.sublocality) : null
+      const hasAdmin =
+        admin1 !== null ||
+        admin2 !== null ||
+        admin3 !== null ||
+        admin4 !== null ||
+        sublocality !== null
       const coordRaw = isRecord(r.returnedCoordinate)
         ? r.returnedCoordinate
         : undefined
@@ -310,21 +323,14 @@ function parseV2ProviderRuns(
         countryCode: asString(r.countryCode)?.toUpperCase() ?? null,
         municipality: asString(r.municipality),
         locality: asString(r.locality),
-        ...(adminRaw !== undefined
+        ...(hasAdmin
           ? {
               adminHierarchy: {
-                ...(asString(adminRaw.admin1) !== null
-                  ? { admin1: asString(adminRaw.admin1) }
-                  : {}),
-                ...(asString(adminRaw.admin2) !== null
-                  ? { admin2: asString(adminRaw.admin2) }
-                  : {}),
-                ...(asString(adminRaw.admin3) !== null
-                  ? { admin3: asString(adminRaw.admin3) }
-                  : {}),
-                ...(asString(adminRaw.sublocality) !== null
-                  ? { sublocality: asString(adminRaw.sublocality) }
-                  : {})
+                ...(admin1 !== null ? { admin1 } : {}),
+                ...(admin2 !== null ? { admin2 } : {}),
+                ...(admin3 !== null ? { admin3 } : {}),
+                ...(admin4 !== null ? { admin4 } : {}),
+                ...(sublocality !== null ? { sublocality } : {})
               }
             }
           : {}),
@@ -488,8 +494,8 @@ export async function replayArchive(options: {
   const activeTasks = options.tasks ?? archive.evaluatedTasks
 
   let cases: readonly BenchmarkCase[]
+  let loadedSuite: LoadedSuite | undefined
   if (isLegacy) {
-    let loadedSuite
     try {
       loadedSuite = await resolveSuite(suiteRef, options.repoRoot)
     } catch {
@@ -515,7 +521,6 @@ export async function replayArchive(options: {
       cases = embeddedCases
     }
   } else {
-    let loadedSuite
     try {
       loadedSuite = await resolveSuite(suiteRef, options.repoRoot)
     } catch (error) {
@@ -598,8 +603,23 @@ export async function replayArchive(options: {
     }))
   }
 
+  const effectiveSuite: RunArchive['suite'] =
+    loadedSuite !== undefined
+      ? {
+          id: loadedSuite.manifest.id,
+          version: loadedSuite.manifest.version,
+          collection: loadedSuite.manifest.collection,
+          geography: loadedSuite.manifest.geography,
+          manifestSha256: loadedSuite.manifestSha256,
+          casesSha256: loadedSuite.casesSha256,
+          referenceConfigSha256: loadedSuite.referenceConfigSha256,
+          caseCount: cases.length,
+          tasks: loadedSuite.manifest.tasks
+        }
+      : archive.suite
+
   return evaluateRunArchive(
-    { ...archive, schemaVersion: SCHEMA_VERSION, providerRuns },
+    { ...archive, schemaVersion: SCHEMA_VERSION, suite: effectiveSuite, providerRuns },
     cases,
     activeTasks,
     effectiveProfile

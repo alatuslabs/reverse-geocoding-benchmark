@@ -124,7 +124,14 @@ export function formatTerminalReport(report: EvaluationReport): string {
 
     lines.push(...renderTerminalTable(headers, rows))
 
+    const isBoundaryTask =
+      task === 'municipality' ||
+      task === 'country' ||
+      task === 'admin_hierarchy' ||
+      task === 'locality'
+
     for (const s of taskSummaries) {
+      if (!s.supported) continue
       if (s.byAdminLevel.length > 0) {
         const levelText = s.byAdminLevel
           .map(
@@ -134,20 +141,30 @@ export function formatTerminalReport(report: EvaluationReport): string {
           .join(', ')
         lines.push(`  Admin levels (${s.providerId}): ${levelText}`)
       }
-      if (s.byBoundaryDistance.length > 0) {
-        lines.push(`  Boundary-distance breakdown (${s.providerId}):`)
-        for (const bucket of s.byBoundaryDistance) {
-          lines.push(
-            `    ${bucket.bucketLabel}: ${bucket.correct}/${bucket.evaluated} (${bucket.accuracyPct === null ? 'n/a' : `${bucket.accuracyPct.toFixed(1)}%`}, abstain ${bucket.abstention})`
-          )
+      if (isBoundaryTask) {
+        const boundaryBuckets = s.byBoundaryDistance.filter(
+          (bucket) => bucket.evaluated > 0
+        )
+        if (boundaryBuckets.length > 0) {
+          lines.push(`  Boundary-distance breakdown (${s.providerId}):`)
+          for (const bucket of boundaryBuckets) {
+            lines.push(
+              `    ${bucket.bucketLabel}: ${bucket.correct}/${bucket.evaluated} (${bucket.accuracyPct === null ? 'n/a' : `${bucket.accuracyPct.toFixed(1)}%`}, abstain ${bucket.abstention})`
+            )
+          }
         }
       }
-      if (s.byPerturbationDistance.length > 0) {
-        lines.push(`  Perturbation-distance breakdown (${s.providerId}):`)
-        for (const bucket of s.byPerturbationDistance) {
-          lines.push(
-            `    ${bucket.bucketLabel}: ${bucket.correct}/${bucket.evaluated} (${bucket.accuracyPct === null ? 'n/a' : `${bucket.accuracyPct.toFixed(1)}%`}, wrong-building ${bucket.wrongBuilding}, abstain ${bucket.abstention})`
-          )
+      if (isAddress) {
+        const perturbationBuckets = s.byPerturbationDistance.filter(
+          (bucket) => bucket.evaluated > 0
+        )
+        if (perturbationBuckets.length > 0) {
+          lines.push(`  Perturbation-distance breakdown (${s.providerId}):`)
+          for (const bucket of perturbationBuckets) {
+            lines.push(
+              `    ${bucket.bucketLabel}: ${bucket.correct}/${bucket.evaluated} (${bucket.accuracyPct === null ? 'n/a' : `${bucket.accuracyPct.toFixed(1)}%`}, wrong-building ${bucket.wrongBuilding}, abstain ${bucket.abstention})`
+            )
+          }
         }
       }
     }
@@ -203,6 +220,7 @@ export function formatMarkdownReport(report: EvaluationReport): string {
     lines.push('')
     lines.push(`### ${TASK_LABELS[task]} (\`${task}\`)`)
     lines.push('')
+    const isAddress = task === 'address' || task === 'address_recovery'
     if (task === 'water_uninhabited') {
       lines.push(
         '| Provider | Correct / Evaluated | Accuracy | False positive | Unavailable | Malformed | Unsupported |'
@@ -213,25 +231,43 @@ export function formatMarkdownReport(report: EvaluationReport): string {
           `| ${s.providerLabel} | ${s.supported ? `${s.correct}/${s.evaluated}` : '-'} | ${formatAccuracy(s)} | ${s.falsePositive} | ${s.unavailable} | ${s.malformed} | ${s.unsupported} |`
         )
       }
-    } else if (showCi) {
-      lines.push(
-        '| Provider | Correct / Evaluated | Accuracy | 95% Wilson CI | Incorrect | Abstention | Unavailable | Malformed | Unsupported |'
-      )
-      lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |')
-      for (const s of taskSummaries) {
-        lines.push(
-          `| ${s.providerLabel} | ${s.supported ? `${s.correct}/${s.evaluated}` : '-'} | ${formatAccuracy(s)} | ${formatCi(s)} | ${s.incorrect} | ${s.abstention} | ${s.unavailable} | ${s.malformed} | ${s.unsupported} |`
-        )
-      }
     } else {
+      const headers = [
+        'Provider',
+        'Correct / Evaluated',
+        'Accuracy',
+        ...(showCi ? ['95% Wilson CI'] : []),
+        'Incorrect',
+        ...(isAddress ? ['Wrong building', 'Ambiguous', 'Street-only'] : []),
+        'Abstention',
+        'Unavailable',
+        'Malformed',
+        'Unsupported'
+      ]
+      lines.push(`| ${headers.join(' | ')} |`)
       lines.push(
-        '| Provider | Correct / Evaluated | Accuracy | Incorrect | Abstention | Unavailable | Malformed | Unsupported |'
+        `| ${headers.map((_, index) => (index === 0 ? '---' : '---:')).join(' | ')} |`
       )
-      lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |')
       for (const s of taskSummaries) {
-        lines.push(
-          `| ${s.providerLabel} | ${s.supported ? `${s.correct}/${s.evaluated}` : '-'} | ${formatAccuracy(s)} | ${s.incorrect} | ${s.abstention} | ${s.unavailable} | ${s.malformed} | ${s.unsupported} |`
-        )
+        const cells = [
+          s.providerLabel,
+          s.supported ? `${s.correct}/${s.evaluated}` : '-',
+          formatAccuracy(s),
+          ...(showCi ? [formatCi(s)] : []),
+          String(s.incorrect),
+          ...(isAddress
+            ? [
+                String(s.wrongBuildingCount),
+                String(s.ambiguousAddressCount),
+                String(s.streetOnlyAbstentionCount)
+              ]
+            : []),
+          String(s.abstention),
+          String(s.unavailable),
+          String(s.malformed),
+          String(s.unsupported)
+        ]
+        lines.push(`| ${cells.join(' | ')} |`)
       }
     }
   }

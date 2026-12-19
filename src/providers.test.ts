@@ -4,12 +4,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   normalizeBigDataCloudResponse,
+  normalizeGeoapifyResponse,
   normalizeGoogleResponse,
   normalizeImportedRecord,
+  normalizeMapboxResponse,
+  normalizeOndeResponse,
   normalizeOsmResponse,
   normalizePhotonResponse
 } from './normalize.ts'
-import { createProviderRegistry, type ProviderDefinition } from './providers.ts'
+import {
+  createProviderRegistry,
+  type ProviderDefinition,
+  redactUrlSecrets
+} from './providers.ts'
 import { scoreCaseForTask } from './scoring.ts'
 import type { BenchmarkCase } from './types.ts'
 
@@ -300,6 +307,61 @@ describe('open-water false-pass regressions', () => {
     expect(normalized.returnedCoordinate).toBeUndefined()
     expect(normalized.displacementM).toBeUndefined()
   })
+
+  test('BigDataCloud rejects bare coordinates, coordinate-bearing errors, and coastal settlements as open water', () => {
+    const coordsOnly = normalizeBigDataCloudResponse({
+      latitude: 30,
+      longitude: -40
+    })
+    expect(coordsOnly.status).toBe('malformed')
+    expect(coordsOnly.error).toBe(
+      'BigDataCloud response missing localityInfo schema fields'
+    )
+    expect(
+      scoreCaseForTask(OPEN_WATER_CASE, coordsOnly, 'water_uninhabited', true)
+        .outcome
+    ).toBe('malformed')
+
+    const descError = normalizeBigDataCloudResponse({
+      latitude: 30,
+      longitude: -40,
+      description: 'Rate limit exceeded'
+    })
+    expect(descError.status).toBe('unavailable')
+    expect(descError.error).toBe('Rate limit exceeded')
+    expect(
+      scoreCaseForTask(OPEN_WATER_CASE, descError, 'water_uninhabited', true)
+        .outcome
+    ).toBe('unavailable')
+
+    const quotaError = normalizeBigDataCloudResponse({
+      latitude: 30,
+      longitude: -40,
+      error: 'Quota exceeded'
+    })
+    expect(quotaError.status).toBe('unavailable')
+    expect(quotaError.error).toBe('Quota exceeded')
+    expect(
+      scoreCaseForTask(OPEN_WATER_CASE, quotaError, 'water_uninhabited', true)
+        .outcome
+    ).toBe('unavailable')
+
+    const oceanCity = normalizeBigDataCloudResponse({
+      latitude: 38.33,
+      longitude: -75.08,
+      city: '',
+      countryCode: '',
+      locality: 'Ocean City',
+      postcode: '',
+      localityInfo: { administrative: [], informative: [] }
+    })
+    expect(oceanCity.status).toBe('ok')
+    expect(oceanCity.locality).toBe('Ocean City')
+    expect(
+      scoreCaseForTask(OPEN_WATER_CASE, oceanCity, 'water_uninhabited', true)
+        .outcome
+    ).toBe('false_positive')
+  })
 })
 
 describe('provider request construction and structured normalization', () => {
@@ -335,6 +397,175 @@ describe('provider request construction and structured normalization', () => {
     expect(normalized.houseNumber).toBeUndefined()
     expect(normalized.municipality).toBe('Cambridge')
     expect(normalized.countryCode).toBe('US')
+  })
+
+  test('Google normalizer isolates jurisdiction fields strictly to results[0]', () => {
+    const normalized = normalizeGoogleResponse({
+      status: 'OK',
+      results: [
+        {
+          place_id: 'somerville-route',
+          types: ['route'],
+          formatted_address: 'Broadway, Somerville, MA, USA',
+          address_components: [
+            { long_name: 'Broadway', short_name: 'Broadway', types: ['route'] },
+            {
+              long_name: 'Massachusetts',
+              short_name: 'MA',
+              types: ['administrative_area_level_1']
+            },
+            { long_name: 'United States', short_name: 'US', types: ['country'] }
+          ]
+        },
+        {
+          place_id: 'cambridge-fallback',
+          types: ['locality'],
+          formatted_address: 'Cambridge, MA, USA',
+          address_components: [
+            { long_name: 'Cambridge', short_name: 'Cambridge', types: ['locality'] },
+            {
+              long_name: 'Middlesex County',
+              short_name: 'Middlesex County',
+              types: ['administrative_area_level_2']
+            },
+            { long_name: 'United States', short_name: 'US', types: ['country'] }
+          ]
+        }
+      ]
+    })
+
+    expect(normalized.status).toBe('ok')
+    expect(normalized.municipality).toBeNull()
+    expect(normalized.locality).toBeNull()
+    expect(normalized.adminHierarchy).toEqual({ admin1: 'Massachusetts' })
+    expect(normalized.countryCode).toBe('US')
+  })
+
+  test('OSM normalizer prioritizes city over municipality and hamlet/suburb over municipality for locality', () => {
+    const cityPreferred = normalizeOsmResponse({
+      address: {
+        city: 'Cambridge',
+        municipality: 'Greater Cambridge',
+        suburb: 'East Cambridge',
+        country_code: 'us'
+      }
+    })
+    expect(cityPreferred.municipality).toBe('Cambridge')
+    expect(cityPreferred.locality).toBe('Cambridge')
+    expect(cityPreferred.adminHierarchy).toEqual({
+      admin3: 'Greater Cambridge',
+      sublocality: 'East Cambridge'
+    })
+
+    const hamletLocality = normalizeOsmResponse({
+      address: {
+        municipality: 'Township',
+        hamlet: 'Oakdale',
+        country_code: 'us'
+      }
+    })
+    expect(hamletLocality.municipality).toBe('Township')
+    expect(hamletLocality.locality).toBe('Oakdale')
+  })
+
+  test('Mapbox normalizer prioritizes context.locality.name over context.place.name for locality', () => {
+    const normalized = normalizeMapboxResponse({
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-71.1319, 42.3539] },
+          properties: {
+            mapbox_id: 'mbx-allston',
+            feature_type: 'address',
+            context: {
+              place: { name: 'Boston' },
+              locality: { name: 'Allston' },
+              region: { name: 'Massachusetts' },
+              country: { country_code: 'us' }
+            }
+          }
+        }
+      ]
+    })
+
+    expect(normalized.municipality).toBe('Boston')
+    expect(normalized.locality).toBe('Allston')
+    expect(normalized.adminHierarchy).toEqual({
+      admin1: 'Massachusetts',
+      sublocality: 'Allston'
+    })
+  })
+
+  test('Onde normalizer extracts admin1 from properties.region.name object', () => {
+    const normalized = normalizeOndeResponse({
+      features: [
+        {
+          type: 'Feature',
+          id: 'city_1',
+          geometry: { type: 'Point', coordinates: [-83.01654, 42.30008] },
+          properties: {
+            name: 'Windsor',
+            region: { isoCode: 'CA-ON', name: 'Ontario' },
+            country: { code: 'CA', name: 'Canada' },
+            distanceKm: 2.8
+          }
+        }
+      ]
+    })
+
+    expect(normalized.status).toBe('ok')
+    expect(normalized.municipality).toBe('Windsor')
+    expect(normalized.locality).toBe('Windsor')
+    expect(normalized.countryCode).toBe('CA')
+    expect(normalized.adminHierarchy).toEqual({ admin1: 'Ontario' })
+    expect(normalized.providerFeatureId).toBe('city_1')
+  })
+
+  test('Geoapify normalizer prioritizes city over municipality and suburb over municipality for locality', () => {
+    const cityPreferred = normalizeGeoapifyResponse({
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-71.08, 42.37] },
+          properties: {
+            city: 'Cambridge',
+            municipality: 'Middlesex',
+            suburb: 'East Cambridge',
+            street: 'Main St',
+            housenumber: '10',
+            country_code: 'us'
+          }
+        }
+      ]
+    })
+    expect(cityPreferred.municipality).toBe('Cambridge')
+    expect(cityPreferred.locality).toBe('Cambridge')
+    expect(cityPreferred.street).toBe('Main St')
+    expect(cityPreferred.houseNumber).toBe('10')
+    expect(cityPreferred.countryCode).toBe('US')
+    expect(cityPreferred.adminHierarchy).toEqual({
+      admin3: 'Middlesex',
+      sublocality: 'East Cambridge'
+    })
+
+    const suburbLocality = normalizeGeoapifyResponse({
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-71.08, 42.37] },
+          properties: {
+            municipality: 'Township',
+            suburb: 'Village',
+            country_code: 'us'
+          }
+        }
+      ]
+    })
+    expect(suburbLocality.municipality).toBe('Township')
+    expect(suburbLocality.locality).toBe('Village')
   })
 
   test('Mapbox v6 omits limit when types is unspecified and preserves structured hierarchy', async () => {
@@ -487,6 +718,7 @@ describe('provider request construction and structured normalization', () => {
     })
 
     const imported = getProvider(registry, 'imported')
+    expect(imported.capabilities.label).toBe('Imported (postgis.jsonl)')
     expect(await imported.lookup(42.3601, -71.0942, 'mit_cambridge')).toMatchObject({
       status: 'ok',
       municipality: 'Cambridge',
@@ -495,5 +727,60 @@ describe('provider request construction and structured normalization', () => {
       houseNumber: '77'
     })
     expect((await imported.lookup(30, -40, 'ocean_point')).status).toBe('empty')
+  })
+
+  test('redacts URL API secrets in helper and fetch failures and strips directory paths from dataset metadata', async () => {
+    expect(
+      redactUrlSecrets(
+        'GET https://maps.googleapis.com/maps/api/geocode/json?latlng=42,-71&key=gsecret123'
+      )
+    ).toBe(
+      'GET https://maps.googleapis.com/maps/api/geocode/json?latlng=42,-71&key=[REDACTED]'
+    )
+    expect(
+      redactUrlSecrets(
+        'GET https://api.geoapify.com/v1/geocode/reverse?apiKey=geosecret456&lat=42'
+      )
+    ).toBe(
+      'GET https://api.geoapify.com/v1/geocode/reverse?apiKey=[REDACTED]&lat=42'
+    )
+    expect(
+      redactUrlSecrets(
+        'GET https://api.mapbox.com/search/geocode/v6/reverse?access_token=pk.mbxsecret789&language=en'
+      )
+    ).toBe(
+      'GET https://api.mapbox.com/search/geocode/v6/reverse?access_token=[REDACTED]&language=en'
+    )
+
+    stubFetch((url) => {
+      throw new Error(`network failure for ${url.toString()}`)
+    })
+    const keyedRegistry = createProviderRegistry({
+      cacheDir: '.cache',
+      googleMapsApiKey: 'gsecret123',
+      locationIqApiKey: 'liqsecret999'
+    })
+    await expect(
+      getProvider(keyedRegistry, 'google').lookup(42.36, -71.09)
+    ).rejects.toThrow('key=[REDACTED]')
+    await expect(
+      getProvider(keyedRegistry, 'locationiq').lookup(42.36, -71.09)
+    ).rejects.toThrow('key=[REDACTED]')
+
+    const dir = await mkdtemp(join(tmpdir(), 'rgb-geonames-privacy-'))
+    TEMP_DIRS.push(dir)
+    const pinnedPath = join(dir, 'cities500.txt')
+    await writeFile(
+      pinnedPath,
+      '4931972\tCambridge\tCambridge\t\t42.3751\t-71.10561\tP\tPPL\tUS\t\tMA\t017\t\t\t118403\t12\t12\tAmerica/New_York\t2024-01-01\n'
+    )
+    const offlineRegistry = createProviderRegistry({
+      cacheDir: '.cache',
+      geonamesFile: pinnedPath
+    })
+    const cities500 = getProvider(offlineRegistry, 'cities500')
+    const meta = await cities500.getDatasetMeta?.()
+    expect(meta?.sourcePath).toBe('cities500.txt')
+    expect(String(meta?.sourcePath)).not.toContain(dir)
   })
 })

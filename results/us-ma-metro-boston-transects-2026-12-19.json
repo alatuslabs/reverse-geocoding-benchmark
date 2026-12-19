@@ -2,7 +2,7 @@
   "schemaVersion": "2.0.0",
   "generatedAt": "2026-12-19T01:57:28.186Z",
   "scoringProfile": "authoritative",
-  "scoringSpecVersion": "2.1.0",
+  "scoringSpecVersion": "2.2.0",
   "evaluatedTasks": [
     "country",
     "municipality"
@@ -289,8 +289,8 @@
         "kind": "hosted",
         "deploymentScale": "small_sample_only",
         "configVersion": "2.0.0",
-        "extractionRuleVersion": "2.1.0",
-        "extractionRule": "municipality=properties.city (or properties.name when osm_value=city|town|village); street=properties.street; houseNumber=properties.housenumber",
+        "extractionRuleVersion": "2.2.0",
+        "extractionRule": "municipality=properties.city (or properties.name when osm_value=city|town|village); locality=municipality; street=properties.street; houseNumber=properties.housenumber",
         "supportedTasks": [
           "country",
           "admin_hierarchy",
@@ -1661,7 +1661,7 @@
         "kind": "hosted",
         "deploymentScale": "small_sample_only",
         "configVersion": "2.1.0",
-        "extractionRuleVersion": "2.1.0",
+        "extractionRuleVersion": "2.2.0",
         "extractionRule": "municipality=city; locality=locality (distinct); admin1=principalSubdivision; admin2=administrative[adminLevel=6]; admin3=most-specific administrative[adminLevel=8]; echoed query coordinates excluded from displacement",
         "supportedTasks": [
           "country",

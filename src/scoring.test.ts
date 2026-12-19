@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { deflateRawSync } from 'node:zlib'
@@ -351,6 +351,49 @@ describe('historical suite integrity, replay fidelity, and sensitivity profile',
         (s) => s.providerId === 'photon' && s.task === 'address_recovery'
       )?.correct
     ).toBe(0)
+
+    const preservedNominatim0m = await replayArchive({
+      archivePath: resolve(
+        REPO_ROOT,
+        'results/us-ma-cambridge-somerville-addresses-nominatim-0m-2026-12-19.json'
+      ),
+      repoRoot: REPO_ROOT,
+      renormalizeRaw: true
+    })
+    expect(preservedNominatim0m.tasks).toEqual([
+      'country',
+      'municipality',
+      'postal_code',
+      'street',
+      'address'
+    ])
+    expect(
+      preservedNominatim0m.summaries.find(
+        (s) => s.providerId === 'nominatim-address' && s.task === 'municipality'
+      )?.correct
+    ).toBe(10)
+    expect(
+      preservedNominatim0m.summaries.find(
+        (s) => s.providerId === 'nominatim-address' && s.task === 'postal_code'
+      )?.correct
+    ).toBe(10)
+    expect(
+      preservedNominatim0m.summaries.find(
+        (s) => s.providerId === 'nominatim-address' && s.task === 'street'
+      )?.correct
+    ).toBe(7)
+    expect(
+      preservedNominatim0m.summaries.find(
+        (s) => s.providerId === 'nominatim-address' && s.task === 'address'
+      )
+    ).toMatchObject({
+      evaluated: 12,
+      correct: 4,
+      wrongBuildingCount: 1,
+      ambiguousAddressCount: 0,
+      streetOnlyAbstentionCount: 2,
+      unavailable: 0
+    })
   })
 })
 
@@ -470,6 +513,133 @@ describe('address scoring, admin levels, and confidence interval gating', () => 
       true
     )
     expect(missingJurisdictionPostal.outcome).toBe('abstention')
+
+    // Locality-only response (municipality: null) must abstain on municipality, street, address, and address_recovery.
+    const localityOnlyResponse = {
+      status: 'ok' as const,
+      countryCode: 'US',
+      municipality: null,
+      locality: 'Cambridge',
+      street: 'Main St',
+      houseNumber: '15'
+    }
+    const recoveryItem: BenchmarkCase = {
+      ...item,
+      expected: {
+        ...item.expected,
+        recoveryCountryCode: 'US',
+        recoveryMunicipality: 'Cambridge',
+        recoveryStreet: 'Main Street',
+        recoveryHouseNumber: '15'
+      }
+    }
+    const localityOnlyMuni = scoreCaseForTask(
+      item,
+      localityOnlyResponse,
+      'municipality',
+      true
+    )
+    expect(localityOnlyMuni.outcome).toBe('abstention')
+    expect(localityOnlyMuni.reason).toBe(
+      'Missing municipality: expected Cambridge, got null'
+    )
+    for (const task of ['street', 'address', 'address_recovery'] as const) {
+      const scored = scoreCaseForTask(
+        recoveryItem,
+        localityOnlyResponse,
+        task,
+        true
+      )
+      expect(scored.outcome).toBe('abstention')
+      expect(scored.reason).toBe(
+        'Missing municipality required to verify jurisdiction (expected Cambridge)'
+      )
+    }
+
+    // Missing or conflicting countryCode must produce abstention / incorrect on municipality, locality, and admin_hierarchy.
+    const countryGatedCase: BenchmarkCase = {
+      id: 'country_gated',
+      latitude: 42.36,
+      longitude: -71.09,
+      category: 'general',
+      collection: 'adversarial',
+      expected: {
+        countryCode: 'US',
+        municipality: 'Cambridge',
+        locality: 'Cambridge',
+        adminHierarchy: {
+          admin1: 'Massachusetts',
+          admin2: 'Middlesex County'
+        }
+      },
+      notes: ''
+    }
+    const missingCountryResp = {
+      status: 'ok' as const,
+      countryCode: null,
+      municipality: 'Cambridge',
+      locality: 'Cambridge',
+      adminHierarchy: {
+        admin1: 'Massachusetts',
+        admin2: 'Middlesex County'
+      }
+    }
+    const wrongCountryResp = {
+      status: 'ok' as const,
+      countryCode: 'CA',
+      municipality: 'Cambridge',
+      locality: 'Cambridge',
+      adminHierarchy: {
+        admin1: 'Massachusetts',
+        admin2: 'Middlesex County'
+      }
+    }
+
+    for (const task of ['municipality', 'locality'] as const) {
+      const missing = scoreCaseForTask(
+        countryGatedCase,
+        missingCountryResp,
+        task,
+        true
+      )
+      expect(missing.outcome).toBe('abstention')
+      expect(missing.reason).toBe(
+        'Missing country code required to verify jurisdiction (expected US)'
+      )
+
+      const mismatch = scoreCaseForTask(
+        countryGatedCase,
+        wrongCountryResp,
+        task,
+        true
+      )
+      expect(mismatch.outcome).toBe('incorrect')
+      expect(mismatch.expectedValue).toBe('Cambridge (US)')
+      expect(mismatch.actualValue).toBe('Cambridge (CA)')
+      expect(mismatch.reason).toBe('Wrong country: expected US, got CA')
+    }
+
+    const adminMissingCountry = scoreCaseForTask(
+      countryGatedCase,
+      missingCountryResp,
+      'admin_hierarchy',
+      true
+    )
+    expect(adminMissingCountry.outcome).toBe('abstention')
+    expect(adminMissingCountry.levelResults).toBeUndefined()
+    expect(adminMissingCountry.reason).toBe(
+      'Missing country code required to verify jurisdiction (expected US)'
+    )
+
+    const adminWrongCountry = scoreCaseForTask(
+      countryGatedCase,
+      wrongCountryResp,
+      'admin_hierarchy',
+      true
+    )
+    expect(adminWrongCountry.outcome).toBe('incorrect')
+    expect(adminWrongCountry.levelResults).toBeUndefined()
+    expect(adminWrongCountry.reason).toBe('Wrong country: expected US, got CA')
   })
 
   test('scores multi-number reference points accurately and distinguishes ambiguous matches from wrong buildings', () => {
@@ -525,6 +695,26 @@ describe('address scoring, admin levels, and confidence interval gating', () => 
     expect(partialOverlap.outcome).toBe('incorrect')
     expect(partialOverlap.ambiguousAddress).toBe(true)
     expect(partialOverlap.wrongBuilding).toBe(false)
+
+    const numericRange = scoreCaseForTask(
+      duplexCase,
+      {
+        status: 'ok',
+        countryCode: 'US',
+        municipality: 'Cambridge',
+        locality: 'Cambridge',
+        street: 'Vincent Street',
+        houseNumber: '21-25'
+      },
+      'address',
+      true
+    )
+    expect(numericRange.outcome).toBe('incorrect')
+    expect(numericRange.ambiguousAddress).toBe(true)
+    expect(numericRange.wrongBuilding).toBe(false)
+    expect(numericRange.reason).toBe(
+      'Ambiguous house-number range: got "21-25" spanning valid number(s) 23, 25 (expected 23 / 25)'
+    )
 
     const wrongBldg = scoreCaseForTask(
       duplexCase,
@@ -788,6 +978,73 @@ describe('boundary transects and authentic MassGIS address perturbation', () => 
     ).toThrow('Generated 0 boundary transect cases')
   })
 
+  test('discovers enclave interior hole-ring boundaries identically in either polygon order', () => {
+    const holeRing: readonly (readonly [number, number])[] = [
+      [-122.24, 37.82],
+      [-122.22, 37.82],
+      [-122.22, 37.83],
+      [-122.24, 37.83],
+      [-122.24, 37.82]
+    ]
+    const oaklandGeom: PolygonGeometry = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [-122.28, 37.79],
+          [-122.18, 37.79],
+          [-122.18, 37.86],
+          [-122.28, 37.86],
+          [-122.28, 37.79]
+        ],
+        holeRing
+      ]
+    }
+    const piedmontGeom: PolygonGeometry = {
+      type: 'Polygon',
+      coordinates: [holeRing]
+    }
+    const oakland: NamedPolygonFeature = {
+      id: 'oak',
+      name: 'Oakland',
+      countryCode: 'US',
+      properties: {},
+      geometry: oaklandGeom,
+      bbox: computeGeometryBbox(oaklandGeom)
+    }
+    const piedmont: NamedPolygonFeature = {
+      id: 'pie',
+      name: 'Piedmont',
+      countryCode: 'US',
+      properties: {},
+      geometry: piedmontGeom,
+      bbox: computeGeometryBbox(piedmontGeom)
+    }
+
+    const opts = {
+      suiteId: 'enclave-test',
+      suiteVersion: '1.0.0',
+      geography: 'us-ca',
+      referenceSource: 'Synthetic enclave test',
+      distancesM: [25, 100],
+      maxStations: 4,
+      seed: 7
+    }
+    const forward = generateBoundaryTransectCases([oakland, piedmont], opts)
+    const reversed = generateBoundaryTransectCases([piedmont, oakland], opts)
+    expect(forward.length).toBeGreaterThan(0)
+    expect(reversed).toEqual(forward)
+    for (const item of forward) {
+      if (item.expected.municipality === 'Oakland') {
+        expect(pointInGeometry(item.longitude, item.latitude, oaklandGeom)).toBe(true)
+        expect(pointInGeometry(item.longitude, item.latitude, piedmontGeom)).toBe(false)
+      } else {
+        expect(item.expected.municipality).toBe('Piedmont')
+        expect(pointInGeometry(item.longitude, item.latitude, piedmontGeom)).toBe(true)
+        expect(pointInGeometry(item.longitude, item.latitude, oaklandGeom)).toBe(false)
+      }
+    }
+  })
+
   test('groups co-located multi-address records deterministically regardless of input record order', async () => {
     const extractPath = resolve(
       REPO_ROOT,
@@ -823,6 +1080,169 @@ describe('boundary transects and authentic MassGIS address perturbation', () => 
       '6',
       '6A'
     ])
+  })
+
+  test('rejects conflicting co-located groups, canonicalizes mixed centroid/sub-1e-6 records, and prioritizes LINZ town_city', () => {
+    const conflictingMuniPoints = [
+      {
+        id: 'm1',
+        latitude: 42.375,
+        longitude: -71.105,
+        properties: {
+          FULL_NUM: '10',
+          STREETNAME: 'Main St',
+          GEOGRAPHIC_TOWN: 'CAMBRIDGE',
+          POSTCODE: '02138'
+        }
+      },
+      {
+        id: 'm2',
+        latitude: 42.375,
+        longitude: -71.105,
+        properties: {
+          FULL_NUM: '10',
+          STREETNAME: 'Main St',
+          GEOGRAPHIC_TOWN: 'SOMERVILLE',
+          POSTCODE: '02138'
+        }
+      }
+    ]
+    expect(() =>
+      generateAddressPerturbationCases(conflictingMuniPoints, {
+        suiteId: 'conflict-muni',
+        suiteVersion: '1.0.0',
+        geography: 'us-ma',
+        referenceSource: 'Conflict test',
+        distancesM: [0]
+      })
+    ).toThrow(
+      'Generated 0 address perturbation cases: rejected 1 co-located coordinate group(s) with conflicting municipality or postal code values'
+    )
+
+    const conflictingPostalPoints = [
+      {
+        id: 'p1',
+        latitude: 42.376,
+        longitude: -71.106,
+        properties: {
+          FULL_NUM: '20',
+          STREETNAME: 'Oak St',
+          GEOGRAPHIC_TOWN: 'CAMBRIDGE',
+          POSTCODE: '02138'
+        }
+      },
+      {
+        id: 'p2',
+        latitude: 42.376,
+        longitude: -71.106,
+        properties: {
+          FULL_NUM: '20',
+          STREETNAME: 'Oak St',
+          GEOGRAPHIC_TOWN: 'CAMBRIDGE',
+          POSTCODE: '02143'
+        }
+      }
+    ]
+    expect(() =>
+      generateAddressPerturbationCases(conflictingPostalPoints, {
+        suiteId: 'conflict-postal',
+        suiteVersion: '1.0.0',
+        geography: 'us-ma',
+        referenceSource: 'Conflict test',
+        distancesM: [0]
+      })
+    ).toThrow(
+      'Generated 0 address perturbation cases: rejected 1 co-located coordinate group(s) with conflicting municipality or postal code values'
+    )
+
+    // Mixed BC/BEP codes, sub-1e-6 coordinate differences, and differing street casing must canonicalize identically in both orders.
+    const mixedPoints = [
+      {
+        id: 'rec_b',
+        latitude: 42.3700004,
+        longitude: -71.1000004,
+        properties: {
+          FULL_NUM: '15',
+          STREETNAME: 'Main Street',
+          GEOGRAPHIC_TOWN: 'CAMBRIDGE',
+          POSTCODE: '02139',
+          POINT_TYPE: 'BC'
+        }
+      },
+      {
+        id: 'rec_a',
+        latitude: 42.3700001,
+        longitude: -71.1000001,
+        properties: {
+          FULL_NUM: '15',
+          STREETNAME: 'MAIN STREET',
+          GEOGRAPHIC_TOWN: 'CAMBRIDGE',
+          POSTCODE: '02139',
+          POINT_TYPE: 'BEP'
+        }
+      }
+    ]
+    const mixedOpts = {
+      suiteId: 'mixed-canon',
+      suiteVersion: '1.0.0',
+      geography: 'us-ma',
+      referenceSource: 'Mixed canonicalization test',
+      distancesM: [0],
+      defaultCountryCode: 'US',
+      seed: 1
+    }
+    const mixedForward = generateAddressPerturbationCases(mixedPoints, mixedOpts)
+    const mixedReversed = generateAddressPerturbationCases(
+      [...mixedPoints].reverse(),
+      mixedOpts
+    )
+    expect(mixedReversed).toEqual(mixedForward)
+    expect(mixedForward).toHaveLength(1)
+    expect(mixedForward[0]?.centroidType).toBe('entrance')
+    expect(mixedForward[0]?.latitude).toBe(42.3700001)
+    expect(mixedForward[0]?.longitude).toBe(-71.1000001)
+    expect(mixedForward[0]?.expected.street).toBe('Main Street')
+
+    // LINZ New Zealand urban records prioritize town_city over suburb_locality, falling back when town_city is empty.
+    const linzPoints = [
+      {
+        id: 'nz_urban',
+        latitude: -41.2924,
+        longitude: 174.7787,
+        properties: {
+          address_number: '100',
+          road_name: 'Cuba Street',
+          suburb_locality: 'Te Aro',
+          town_city: 'Wellington'
+        }
+      },
+      {
+        id: 'nz_rural',
+        latitude: -41.35,
+        longitude: 174.82,
+        properties: {
+          address_number: '5',
+          road_name: 'Coast Road',
+          suburb_locality: 'Te Aro',
+          town_city: ''
+        }
+      }
+    ]
+    const linzCases = generateAddressPerturbationCases(linzPoints, {
+      suiteId: 'nz-linz',
+      suiteVersion: '1.0.0',
+      geography: 'nz',
+      referenceSource: 'LINZ',
+      distancesM: [0],
+      defaultCountryCode: 'NZ',
+      seed: 1
+    })
+    expect(linzCases.find((c) => c.sourcePointId === 'nz_urban')?.expected.municipality).toBe(
+      'Wellington'
+    )
+    expect(linzCases.find((c) => c.sourcePointId === 'nz_rural')?.expected.municipality).toBe(
+      'Te Aro'
+    )
   })
 
   test('ingests authentic MassGIS Basic Address Points and MAD FeatureServer schemas with BC/BEP/PC codes', async () => {
@@ -921,10 +1341,26 @@ describe('GIS exports (GeoJSON, CSV, atomic GeoPackage)', () => {
       db.close()
     }
 
-    // Verify sentinel file survives if destination directory is a file path that fails rename
+    // Verify sentinel file survives and temp sibling is cleaned up when SQLite row insertion fails.
     const sentinel = join(dir, 'existing.gpkg')
     await writeFile(sentinel, 'preserve-me')
+    const firstCase = report.cases[0]
+    expect(firstCase).toBeDefined()
+    if (firstCase !== undefined) {
+      const brokenReport = {
+        ...report,
+        cases: [
+          { ...firstCase, latitude: Number.NaN },
+          ...report.cases.slice(1)
+        ]
+      }
+      await expect(writeGeoPackageExport(sentinel, brokenReport)).rejects.toThrow(
+        'NOT NULL constraint failed: benchmark_results.latitude'
+      )
+    }
     expect(await readFile(sentinel, 'utf8')).toBe('preserve-me')
+    const dirEntries = await readdir(dir)
+    expect(dirEntries.filter((name) => name.includes('.tmp-'))).toEqual([])
 
     // Verify displacement_vectors layer extent covers returned endpoints outside query-point bbox.
     const dispReport = await replayArchive({
@@ -980,9 +1416,9 @@ describe('GeoNames utilities', () => {
     const extracted = extractZipEntry(zip, 'cities500.txt')
     expect(new TextDecoder().decode(extracted.bytes)).toBe('hello geonames\n')
 
+    // Spherical Haversine distance on mean Earth radius 6,371.0088 km.
     const km = haversineKm(42.3174, -83.0419, 42.33143, -83.04575)
-    expect(km).toBeGreaterThan(1.5)
-    expect(km).toBeLessThan(1.7)
+    expect(km).toBeCloseTo(1.592, 2)
 
     const tsv = [
       '4990729\tDetroit\tDetroit\t\t42.33143\t-83.04575\tP\tPPLA2\tUS\t\tMI\t\t\t\t639111\t183\t183\tAmerica/Detroit\t2024-01-01',

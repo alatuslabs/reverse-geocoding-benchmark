@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 import {
   findNearestPlace,
   type GeoNamesPlace,
@@ -130,20 +130,34 @@ function isPublicHost(urlString: string, publicHosts: ReadonlySet<string>): bool
   }
 }
 
+const URL_SECRET_PARAM_RE =
+  /([?&](?:key|apiKey|apikey|access_token|token)=)[^&\s"')]+/gi
+
+export function redactUrlSecrets(message: string): string {
+  return message.replace(URL_SECRET_PARAM_RE, '$1[REDACTED]')
+}
+
 async function fetchJsonTimed(
   url: string,
   headers: Readonly<Record<string, string>>
 ): Promise<{ readonly body: unknown; readonly latencyMs: number }> {
   const started = performance.now()
-  const response = await fetch(url, {
-    headers,
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  })
-  const latencyMs = Math.round(performance.now() - started)
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status} ${response.statusText}`.trim())
+  try {
+    const response = await fetch(url, {
+      headers,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    })
+    const latencyMs = Math.round(performance.now() - started)
+    if (!response.ok) {
+      throw new Error(
+        redactUrlSecrets(`HTTP ${response.status} ${response.statusText}`.trim())
+      )
+    }
+    return { body: await response.json(), latencyMs }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    throw new Error(redactUrlSecrets(message))
   }
-  return { body: await response.json(), latencyMs }
 }
 
 function attachLatency(
@@ -163,7 +177,7 @@ function makeGeoNamesProviders(
   const datasetMeta = async () => {
     const ds = await loadDataset()
     return {
-      sourcePath: ds.sourcePath,
+      sourcePath: basename(ds.sourcePath),
       sha256: ds.sha256,
       placeCount: ds.places.length,
       pinned: ds.isPinnedFile ? 'yes' : 'no'
@@ -358,9 +372,9 @@ function makeNominatimProvider(options: {
       kind: options.isLocal ? 'self_hosted' : 'hosted',
       deploymentScale: options.isLocal ? 'batch_capable' : 'small_sample_only',
       configVersion: `2.0.0-zoom${options.zoom}`,
-      extractionRuleVersion: '2.1.0',
+      extractionRuleVersion: '2.2.0',
       extractionRule:
-        'municipality=address.city|town|village|municipality|borough|city_district|state; locality=address.city|town|village|hamlet|suburb; street=address.road; houseNumber=address.house_number',
+        'municipality=address.city|town|village|municipality|borough|city_district; locality=address.city|town|village|hamlet|suburb|municipality; street=address.road|pedestrian|footway; houseNumber=address.house_number',
       supportedTasks: isAddress ? FULL_GEOCODER_TASKS : ADMIN_AND_CITY_TASKS,
       algorithmNote: isAddress
         ? `Closest suitable OSM object at building resolution (zoom=${options.zoom}).`
@@ -400,9 +414,9 @@ function makeLocationIqProvider(options: {
       kind: 'hosted',
       deploymentScale: 'batch_capable',
       configVersion: `2.0.0-zoom${options.zoom}`,
-      extractionRuleVersion: '2.1.0',
+      extractionRuleVersion: '2.2.0',
       extractionRule:
-        'OSM Nominatim-compatible mapping: municipality=address.city|town|village|municipality|borough|city_district|state; street=address.road; houseNumber=address.house_number',
+        'OSM Nominatim-compatible mapping: municipality=address.city|town|village|municipality|borough|city_district; locality=address.city|town|village|hamlet|suburb|municipality; street=address.road|pedestrian|footway; houseNumber=address.house_number',
       supportedTasks: isAddress ? FULL_GEOCODER_TASKS : ADMIN_AND_CITY_TASKS,
       algorithmNote: isAddress
         ? `Hosted Nominatim-compatible reverse endpoint at building resolution (zoom=${options.zoom}).`
@@ -419,38 +433,47 @@ function makeLocationIqProvider(options: {
       url.searchParams.set('accept-language', 'en')
       url.searchParams.set('addressdetails', '1')
       const started = performance.now()
-      const response = await fetch(url.toString(), {
-        headers: {
-          'User-Agent': options.userAgent,
-          Accept: 'application/json'
-        },
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-      })
-      const latencyMs = Math.round(performance.now() - started)
-      if (response.status === 404) {
-        const body: unknown = await response.json().catch(() => null)
-        if (
-          isRecord(body) &&
-          typeof body.error === 'string' &&
-          body.error.trim().toLowerCase() === 'unable to geocode'
-        ) {
-          return attachLatency(
-            normalizeOsmResponse(body, { latitude: lat, longitude: lon }),
-            latencyMs
+      try {
+        const response = await fetch(url.toString(), {
+          headers: {
+            'User-Agent': options.userAgent,
+            Accept: 'application/json'
+          },
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+        })
+        const latencyMs = Math.round(performance.now() - started)
+        if (response.status === 404) {
+          const body: unknown = await response.json().catch(() => null)
+          if (
+            isRecord(body) &&
+            typeof body.error === 'string' &&
+            body.error.trim().toLowerCase() === 'unable to geocode'
+          ) {
+            return attachLatency(
+              normalizeOsmResponse(body, { latitude: lat, longitude: lon }),
+              latencyMs
+            )
+          }
+          throw new Error(
+            redactUrlSecrets(`HTTP ${response.status} ${response.statusText}`.trim())
           )
         }
-        throw new Error(`HTTP ${response.status} ${response.statusText}`.trim())
+        if (!response.ok) {
+          throw new Error(
+            redactUrlSecrets(`HTTP ${response.status} ${response.statusText}`.trim())
+          )
+        }
+        return attachLatency(
+          normalizeOsmResponse(await response.json(), {
+            latitude: lat,
+            longitude: lon
+          }),
+          latencyMs
+        )
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        throw new Error(redactUrlSecrets(message))
       }
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status} ${response.statusText}`.trim())
-      }
-      return attachLatency(
-        normalizeOsmResponse(await response.json(), {
-          latitude: lat,
-          longitude: lon
-        }),
-        latencyMs
-      )
     }
   }
 }
@@ -512,9 +535,9 @@ export function createProviderRegistry(
         kind: isLocalPhoton ? 'self_hosted' : 'hosted',
         deploymentScale: isLocalPhoton ? 'batch_capable' : 'small_sample_only',
         configVersion: '2.0.0',
-        extractionRuleVersion: '2.1.0',
+        extractionRuleVersion: '2.2.0',
         extractionRule:
-          'municipality=properties.city (or properties.name when osm_value=city|town|village); street=properties.street; houseNumber=properties.housenumber',
+          'municipality=properties.city (or properties.name when osm_value=city|town|village); locality=municipality; street=properties.street; houseNumber=properties.housenumber',
         supportedTasks: FULL_GEOCODER_TASKS,
         algorithmNote:
           'OSM-derived search index returning nearest indexed feature; city features store name in properties.name.'
@@ -542,7 +565,7 @@ export function createProviderRegistry(
         kind: 'hosted',
         deploymentScale: 'small_sample_only',
         configVersion: '2.1.0',
-        extractionRuleVersion: '2.1.0',
+        extractionRuleVersion: '2.2.0',
         extractionRule:
           'municipality=city; locality=locality (distinct); admin1=principalSubdivision; admin2=administrative[adminLevel=6]; admin3=most-specific administrative[adminLevel=8]; echoed query coordinates excluded from displacement',
         supportedTasks: ADMIN_AND_CITY_TASKS,
@@ -625,7 +648,8 @@ export function createProviderRegistry(
     providers.push({
       capabilities: {
         id: 'imported',
-        label: trimNonEmpty(options.importLabel) ?? `Imported (${importFile})`,
+        label:
+          trimNonEmpty(options.importLabel) ?? `Imported (${basename(importFile)})`,
         kind: 'imported',
         deploymentScale: 'local',
         configVersion: '2.0.0',
@@ -662,7 +686,7 @@ export function createProviderRegistry(
         kind: 'hosted',
         deploymentScale: 'batch_capable',
         configVersion: '2.0.0',
-        extractionRuleVersion: '2.1.0',
+        extractionRuleVersion: '2.2.0',
         extractionRule:
           'municipality=properties.name; locality=properties.name; countryCode=properties.country.code; admin1=properties.region.name',
         supportedTasks: CITY_ONLY_TASKS,
@@ -696,9 +720,9 @@ export function createProviderRegistry(
         kind: 'hosted',
         deploymentScale: 'batch_capable',
         configVersion: '2.0.0',
-        extractionRuleVersion: '2.1.0',
+        extractionRuleVersion: '2.2.0',
         extractionRule:
-          'results[0] only for street_number/route/postal_code; municipality=locality|postal_town|administrative_area_level_2|administrative_area_level_1',
+          'results[0] only: municipality=locality|postal_town|administrative_area_level_3; locality=locality|postal_town|sublocality_level_1|sublocality|administrative_area_level_3; street=route; houseNumber=street_number; postalCode=postal_code',
         supportedTasks: FULL_GEOCODER_TASKS,
         algorithmNote: 'Google Maps Geocoding API reverse lookup.'
       },
@@ -729,9 +753,9 @@ export function createProviderRegistry(
         kind: 'hosted',
         deploymentScale: 'batch_capable',
         configVersion: '2.0.0',
-        extractionRuleVersion: '2.1.0',
+        extractionRuleVersion: '2.2.0',
         extractionRule:
-          'municipality=context.place.name; locality=context.locality.name|context.place.name; street=context.street.name; houseNumber=context.address.address_number',
+          'municipality=context.place.name|properties.name[feature_type=place]; locality=context.locality.name|municipality; street=context.street.name|context.address.street_name|properties.name[feature_type=street]; houseNumber=context.address.address_number',
         supportedTasks: FULL_GEOCODER_TASKS,
         algorithmNote:
           'Mapbox Geocoding v6 reverse endpoint (omits limit when types is unset per API constraints).'
@@ -764,9 +788,9 @@ export function createProviderRegistry(
         kind: 'hosted',
         deploymentScale: 'batch_capable',
         configVersion: '2.0.0',
-        extractionRuleVersion: '2.1.0',
+        extractionRuleVersion: '2.2.0',
         extractionRule:
-          'municipality=properties.city|town|village|municipality|county; locality=properties.city|town|village|suburb|district; street=properties.street; houseNumber=properties.housenumber',
+          'municipality=properties.city|town|village|municipality; locality=properties.city|town|village|suburb|district|municipality; street=properties.street; houseNumber=properties.housenumber',
         supportedTasks: FULL_GEOCODER_TASKS,
         algorithmNote: 'Geoapify GeoJSON reverse geocoding endpoint.'
       },

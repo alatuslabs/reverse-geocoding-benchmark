@@ -7,7 +7,7 @@ This guide documents how the committed Massachusetts suites were built from offi
 Two initial Massachusetts suites are committed in this repository along with their 2026-12-19 archived runs:
 
 - [`suites/us-ma-metro-boston-transects/`](../suites/us-ma-metro-boston-transects/suite.json) (`22` cases) and [`results/us-ma-metro-boston-transects-2026-12-19.json`](../results/us-ma-metro-boston-transects-2026-12-19.json)
-- [`suites/us-ma-cambridge-somerville-addresses/`](../suites/us-ma-cambridge-somerville-addresses/suite.json) (`24` cases, with committed [`source-extract.geojson`](../suites/us-ma-cambridge-somerville-addresses/source-extract.geojson)) and [`results/us-ma-cambridge-somerville-addresses-2026-12-19.json`](../results/us-ma-cambridge-somerville-addresses-2026-12-19.json)
+- [`suites/us-ma-cambridge-somerville-addresses/`](../suites/us-ma-cambridge-somerville-addresses/suite.json) (`24` cases, with committed [`source-extract.geojson`](../suites/us-ma-cambridge-somerville-addresses/source-extract.geojson)), [`results/us-ma-cambridge-somerville-addresses-2026-12-19.json`](../results/us-ma-cambridge-somerville-addresses-2026-12-19.json) (`01:46Z` 24-case run), and [`results/us-ma-cambridge-somerville-addresses-nominatim-0m-2026-12-19.json`](../results/us-ma-cambridge-somerville-addresses-nominatim-0m-2026-12-19.json) (`01:23Z` complete 12-point `0m` Nominatim capture)
 
 ### Official MassGIS sources and field schemas
 
@@ -56,7 +56,7 @@ curl -fsSL \
   -o suites/us-ma-cambridge-somerville-addresses/source-extract.geojson
 ```
 
-Generate the authoritative address (`0m`) and recovery (`25m`) suite, grouping co-located house numbers before sampling and measuring distance to Census 2020 municipal boundaries:
+Generate the authoritative address (`0m`) and recovery (`25m`) suite. The command groups co-located house numbers before sampling and measures distance to Census 2020 municipal boundaries:
 
 ```bash
 bun run src/cli.ts generate-perturbations \
@@ -80,6 +80,8 @@ Because `generate-perturbations` groups records by coordinate and sorts groups c
 
 ```bash
 bun run src/cli.ts replay results/us-ma-metro-boston-transects-2026-12-19.json --renormalize
+bun run src/cli.ts replay results/us-ma-cambridge-somerville-addresses-2026-12-19.json --renormalize
+bun run src/cli.ts replay results/us-ma-cambridge-somerville-addresses-nominatim-0m-2026-12-19.json --renormalize
 bun run src/cli.ts export results/us-ma-cambridge-somerville-addresses-2026-12-19.json \
   --export-gpkg out/cambridge-somerville-addresses.gpkg \
   --export-geojson out/cambridge-somerville-addresses.geojson \
@@ -93,4 +95,4 @@ Open `towns.geojson` alongside `out/cambridge-somerville-addresses.gpkg` in QGIS
 To validate the framework against a non-US addressing system, use [LINZ Road, Address, and Places Data](https://www.linz.govt.nz/products-services/data/types-linz-data/road-address-and-places-data):
 
 - Export the NZ Street Address layer (`nz-street-address`) and NZ Suburbs and Localities layer as EPSG:4326 GeoJSON from the LINZ Data Service.
-- Run `generate-perturbations` with `--country NZ --geography nz --source "LINZ NZ Street Address"`. The generator reads LINZ column names (`address_id`, `address_number`, `road_name`, `suburb_locality`, `town_city`).
+- Run `generate-perturbations` with `--country NZ --geography nz --source "LINZ NZ Street Address"`. The generator reads LINZ column names (`address_id`, `address_number`, `road_name`, `suburb_locality`, `town_city`), and `town_city` takes precedence over `suburb_locality`.

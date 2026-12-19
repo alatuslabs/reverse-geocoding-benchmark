@@ -14,6 +14,7 @@ import {
 import {
   citiesMatch,
   normalizeHouseNumber,
+  normalizePostalCode,
   normalizeStreetName
 } from './scoring.ts'
 import type {
@@ -31,6 +32,12 @@ const MIN_SHARED_BOUNDARY_LENGTH_M = 2
 const DEFAULT_BOUNDARY_SENSITIVE_THRESHOLD_M = 5
 const DISTANCE_MIN_RATIO = 0.85
 const DISTANCE_MAX_RATIO = 1.15
+const CENTROID_TYPE_PRIORITY: Readonly<Record<CentroidType, number>> = {
+  entrance: 0,
+  building: 1,
+  parcel: 2,
+  unknown: 3
+}
 
 /** Deterministic seeded PRNG (Mulberry32) so generated suites are reproducible. */
 function createSeededRandom(seed: number): () => number {
@@ -128,8 +135,11 @@ export function generateBoundaryTransectCases(
 
     const rings =
       polyA.geometry.type === 'Polygon'
-        ? [polyA.geometry.coordinates[0]]
-        : polyA.geometry.coordinates.map((p) => p[0])
+        ? [...polyA.geometry.coordinates]
+        : [
+            ...polyA.geometry.coordinates.map((p) => p[0]),
+            ...polyA.geometry.coordinates.flatMap((p) => p.slice(1))
+          ]
 
     for (const ring of rings) {
       if (ring === undefined) continue
@@ -213,7 +223,6 @@ export function generateBoundaryTransectCases(
             bearingToA,
             bearingToB
           })
-          break
         }
       }
     }
@@ -473,8 +482,8 @@ export function generateAddressPerturbationCases(
         'GEOGRAPHIC_TOWN',
         'COMMUNITY_NAME',
         'TOWN',
-        'suburb_locality',
         'town_city',
+        'suburb_locality',
         'municipality',
         'city'
       ]
@@ -491,84 +500,149 @@ export function generateAddressPerturbationCases(
   // Group all valid address records by reference coordinate BEFORE sampling so
   // multi-number buildings/parcels retain every valid address and output is
   // invariant to input record ordering.
-  type GroupedAddressLocation = {
-    readonly coordKey: string
+  type ExtractedAddressRecord = {
+    readonly id: string
     readonly latitude: number
     readonly longitude: number
-    readonly sourceIds: Set<string>
-    readonly addressByKey: Map<string, AddressCandidate>
-    municipality: string | null
-    postalCode: string | null
-    centroidType: CentroidType
+    readonly coordKey: string
+    readonly houseNumber: string
+    readonly street: string
+    readonly municipality: string | null
+    readonly postalCode: string | null
+    readonly centroidType: CentroidType
   }
 
-  const groupMap = new Map<string, GroupedAddressLocation>()
+  const rawGroups = new Map<string, ExtractedAddressRecord[]>()
   for (const pt of points) {
     const houseNumber = readProp(pt.properties, houseKeys)
     const street = readProp(pt.properties, streetKeys)
     if (houseNumber === null || street === null) continue
 
     const coordKey = `${pt.latitude.toFixed(6)},${pt.longitude.toFixed(6)}`
-    let group = groupMap.get(coordKey)
-    if (group === undefined) {
-      group = {
-        coordKey,
-        latitude: pt.latitude,
-        longitude: pt.longitude,
-        sourceIds: new Set<string>(),
-        addressByKey: new Map<string, AddressCandidate>(),
-        municipality: null,
-        postalCode: null,
-        centroidType: 'unknown'
-      }
-      groupMap.set(coordKey, group)
+    const record: ExtractedAddressRecord = {
+      id: pt.id,
+      latitude: pt.latitude,
+      longitude: pt.longitude,
+      coordKey,
+      houseNumber,
+      street,
+      municipality: readProp(pt.properties, muniKeys),
+      postalCode: readProp(pt.properties, postalKeys),
+      centroidType: classifyCentroidType(readProp(pt.properties, centroidKeys))
     }
-
-    group.sourceIds.add(pt.id)
-    const addrKey = `${normalizeStreetName(street)}::${normalizeHouseNumber(houseNumber)}`
-    const existingAddr = group.addressByKey.get(addrKey)
-    if (
-      existingAddr === undefined ||
-      houseNumber.localeCompare(existingAddr.houseNumber) < 0
-    ) {
-      group.addressByKey.set(addrKey, { houseNumber, street })
-    }
-
-    const muni = readProp(pt.properties, muniKeys)
-    if (muni !== null && (group.municipality === null || muni.localeCompare(group.municipality) < 0)) {
-      group.municipality = muni
-    }
-    const postal = readProp(pt.properties, postalKeys)
-    if (postal !== null && (group.postalCode === null || postal.localeCompare(group.postalCode) < 0)) {
-      group.postalCode = postal
-    }
-    const centroid = classifyCentroidType(readProp(pt.properties, centroidKeys))
-    if (group.centroidType === 'unknown' && centroid !== 'unknown') {
-      group.centroidType = centroid
+    const existing = rawGroups.get(coordKey)
+    if (existing === undefined) {
+      rawGroups.set(coordKey, [record])
+    } else {
+      existing.push(record)
     }
   }
 
-  const canonicalGroups = [...groupMap.values()]
-    .map((group) => {
-      const sortedIds = [...group.sourceIds].sort((a, b) => a.localeCompare(b))
-      const validAddresses = [...group.addressByKey.values()].sort((a, b) => {
+  let conflictedGroupCount = 0
+  const canonicalGroups = [...rawGroups.entries()]
+    .flatMap(([coordKey, rawRecords]) => {
+      const records = [...rawRecords].sort((a, b) => {
+        const byId = a.id.localeCompare(b.id)
+        if (byId !== 0) return byId
+        if (a.latitude !== b.latitude) return a.latitude - b.latitude
+        if (a.longitude !== b.longitude) return a.longitude - b.longitude
         const byStreet = a.street.localeCompare(b.street)
         if (byStreet !== 0) return byStreet
         return a.houseNumber.localeCompare(b.houseNumber, undefined, {
           numeric: true
         })
       })
-      return {
-        primaryId: sortedIds[0] ?? group.coordKey,
-        sourceIds: sortedIds,
-        coordKey: group.coordKey,
-        latitude: group.latitude,
-        longitude: group.longitude,
-        validAddresses,
-        municipality: group.municipality,
-        postalCode: group.postalCode,
-        centroidType: group.centroidType
+      const first = records[0]
+      if (first === undefined) return []
+
+      const nonNullMunis = records
+        .map((r) => r.municipality)
+        .filter((m): m is string => m !== null)
+      let hasMuniConflict = false
+      for (let i = 0; i < nonNullMunis.length && !hasMuniConflict; i++) {
+        const m1 = nonNullMunis[i]
+        if (m1 === undefined) continue
+        for (let j = i + 1; j < nonNullMunis.length; j++) {
+          const m2 = nonNullMunis[j]
+          if (m2 !== undefined && !citiesMatch(m1, m2)) {
+            hasMuniConflict = true
+            break
+          }
+        }
       }
+
+      const nonNullPostals = records
+        .map((r) => r.postalCode)
+        .filter((p): p is string => p !== null)
+      const normalizedPostals = new Set(nonNullPostals.map(normalizePostalCode))
+      if (hasMuniConflict || normalizedPostals.size > 1) {
+        conflictedGroupCount++
+        return []
+      }
+
+      const sourceIds = [...new Set(records.map((r) => r.id))].sort((a, b) =>
+        a.localeCompare(b)
+      )
+      const municipality =
+        nonNullMunis.length > 0
+          ? ([...nonNullMunis].sort((a, b) => a.localeCompare(b))[0] ?? null)
+          : null
+      const postalCode =
+        nonNullPostals.length > 0
+          ? ([...nonNullPostals].sort((a, b) => a.localeCompare(b))[0] ?? null)
+          : null
+      const centroidType = records.reduce<CentroidType>(
+        (best, rec) =>
+          CENTROID_TYPE_PRIORITY[rec.centroidType] < CENTROID_TYPE_PRIORITY[best]
+            ? rec.centroidType
+            : best,
+        'unknown'
+      )
+
+      const addressByKey = new Map<string, AddressCandidate>()
+      for (const rec of records) {
+        const addrKey = `${normalizeStreetName(rec.street)}::${normalizeHouseNumber(rec.houseNumber)}`
+        const existingAddr = addressByKey.get(addrKey)
+        if (existingAddr === undefined) {
+          addressByKey.set(addrKey, {
+            houseNumber: rec.houseNumber,
+            street: rec.street
+          })
+        } else {
+          const byHouse = rec.houseNumber.localeCompare(existingAddr.houseNumber)
+          if (
+            byHouse < 0 ||
+            (byHouse === 0 && rec.street.localeCompare(existingAddr.street) < 0)
+          ) {
+            addressByKey.set(addrKey, {
+              houseNumber: rec.houseNumber,
+              street: rec.street
+            })
+          }
+        }
+      }
+
+      const validAddresses = [...addressByKey.values()].sort((a, b) => {
+        const byStreet = a.street.localeCompare(b.street)
+        if (byStreet !== 0) return byStreet
+        return a.houseNumber.localeCompare(b.houseNumber, undefined, {
+          numeric: true
+        })
+      })
+
+      return [
+        {
+          primaryId: sourceIds[0] ?? coordKey,
+          sourceIds,
+          coordKey,
+          latitude: first.latitude,
+          longitude: first.longitude,
+          validAddresses,
+          municipality,
+          postalCode,
+          centroidType
+        }
+      ]
     })
     .sort((a, b) => {
       const byId = a.primaryId.localeCompare(b.primaryId)
@@ -699,6 +773,11 @@ export function generateAddressPerturbationCases(
   }
 
   if (cases.length === 0) {
+    if (conflictedGroupCount > 0) {
+      throw new Error(
+        `Generated 0 address perturbation cases: rejected ${conflictedGroupCount} co-located coordinate group(s) with conflicting municipality or postal code values`
+      )
+    }
     throw new Error(
       `Generated 0 address perturbation cases from ${points.length} input points. Check house-number and street field names.`
     )

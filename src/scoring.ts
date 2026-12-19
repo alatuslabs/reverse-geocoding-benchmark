@@ -56,7 +56,7 @@ const DISTANCE_BUCKETS: readonly {
   readonly maxM: number | null
 }[] = [
   { label: '0m', minM: 0, maxM: 0 },
-  { label: '1-10m', minM: 0, maxM: 10 },
+  { label: '>0-10m', minM: 0, maxM: 10 },
   { label: '10-25m', minM: 10, maxM: 25 },
   { label: '25-50m', minM: 25, maxM: 50 },
   { label: '50-100m', minM: 50, maxM: 100 },
@@ -272,7 +272,7 @@ function checkJurisdiction(
     }
   }
   const expMuni = expectedMunicipality ?? null
-  const actMuni = response.municipality ?? response.locality
+  const actMuni = response.municipality
   if (expMuni !== null) {
     if (actMuni === null) {
       return {
@@ -654,18 +654,26 @@ export function scoreCaseForTask(
           reason: `Missing municipality: expected ${expected ?? 'null'}, got null`
         }
       }
-      if (
-        expectedCountry !== null &&
-        actualCountry !== null &&
-        actualCountry !== expectedCountry
-      ) {
+      const countryCheck = checkJurisdiction(exp.countryCode, null, response)
+      if (countryCheck.kind === 'missing') {
+        return {
+          caseId: item.id,
+          task,
+          outcome: 'abstention',
+          expectedValue: `${expected ?? ''} (${expectedCountry ?? 'null'})`.trim(),
+          actualValue: `${actual} (country: null)`,
+          reason: countryCheck.reason,
+          ...displacement
+        }
+      }
+      if (countryCheck.kind === 'mismatch') {
         return {
           caseId: item.id,
           task,
           outcome: 'incorrect',
-          expectedValue: `${expected ?? ''} (${expectedCountry})`.trim(),
-          actualValue: `${actual} (${actualCountry})`,
-          reason: `Wrong country: expected ${expectedCountry}, got ${actualCountry}`,
+          expectedValue: `${expected ?? ''} (${expectedCountry ?? 'null'})`.trim(),
+          actualValue: `${actual} (${actualCountry ?? 'null'})`,
+          reason: countryCheck.reason,
           ...displacement
         }
       }
@@ -710,18 +718,26 @@ export function scoreCaseForTask(
           reason: `Missing locality: expected ${expected ?? 'null'}, got null`
         }
       }
-      if (
-        expectedCountry !== null &&
-        actualCountry !== null &&
-        actualCountry !== expectedCountry
-      ) {
+      const countryCheck = checkJurisdiction(exp.countryCode, null, response)
+      if (countryCheck.kind === 'missing') {
+        return {
+          caseId: item.id,
+          task,
+          outcome: 'abstention',
+          expectedValue: `${expected ?? ''} (${expectedCountry ?? 'null'})`.trim(),
+          actualValue: `${actual} (country: null)`,
+          reason: countryCheck.reason,
+          ...displacement
+        }
+      }
+      if (countryCheck.kind === 'mismatch') {
         return {
           caseId: item.id,
           task,
           outcome: 'incorrect',
-          expectedValue: `${expected ?? ''} (${expectedCountry})`.trim(),
-          actualValue: `${actual} (${actualCountry})`,
-          reason: `Wrong country: expected ${expectedCountry}, got ${actualCountry}`,
+          expectedValue: `${expected ?? ''} (${expectedCountry ?? 'null'})`.trim(),
+          actualValue: `${actual} (${actualCountry ?? 'null'})`,
+          reason: countryCheck.reason,
           ...displacement
         }
       }
@@ -782,6 +798,29 @@ export function scoreCaseForTask(
           expectedValue: expectedPairs.join(', '),
           actualValue: null,
           reason: 'Provider returned no administrative hierarchy fields'
+        }
+      }
+      const countryCheck = checkJurisdiction(exp.countryCode, null, response)
+      if (countryCheck.kind === 'missing') {
+        return {
+          caseId: item.id,
+          task,
+          outcome: 'abstention',
+          expectedValue: expectedPairs.join(', '),
+          actualValue: `${actualPairs.join(', ')} (country: null)`,
+          reason: countryCheck.reason,
+          ...displacement
+        }
+      }
+      if (countryCheck.kind === 'mismatch') {
+        return {
+          caseId: item.id,
+          task,
+          outcome: 'incorrect',
+          expectedValue: expectedPairs.join(', '),
+          actualValue: `${actualPairs.join(', ')} (${response.countryCode?.toUpperCase() ?? 'null'})`,
+          reason: countryCheck.reason,
+          ...displacement
         }
       }
 

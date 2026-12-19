@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import {
   DEFAULT_PERTURBATION_DISTANCES_M,
@@ -21,7 +22,8 @@ import {
   createProviderRegistry,
   ENV_GATED_PROVIDER_VARS,
   PUBLIC_DEMO_MAX_CASES,
-  type ProviderDefinition
+  type ProviderDefinition,
+  redactUrlSecrets
 } from './providers.ts'
 import { replayArchive } from './replay.ts'
 import { formatMarkdownReport, formatTerminalReport } from './report.ts'
@@ -47,7 +49,7 @@ import {
   type SuiteManifest
 } from './types.ts'
 
-const REPO_ROOT = resolve(dirname(new URL(import.meta.url).pathname), '..')
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DEFAULT_SUITE_ID = 'historical-2026-12'
 const DEFAULT_CACHE_DIR = resolve(REPO_ROOT, '.cache')
 const TASK_SET = new Set<string>(BENCHMARK_TASKS)
@@ -219,7 +221,7 @@ async function executeProvider(
         countryCode: null,
         municipality: null,
         locality: null,
-        error: message
+        error: redactUrlSecrets(message)
       }
     }
     records.push({ caseId: item.id, response })

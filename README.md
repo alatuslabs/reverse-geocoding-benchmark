@@ -46,28 +46,34 @@ Both Massachusetts suites were generated from official MassGIS REST FeatureServe
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Local GeoJSON Polygon Containment (MassGIS) | 22/22 (100.0%) | 22/22 (100.0%) | 8/8 | 8/8 | 6/6 |
 | Photon | 22/22 (100.0%) | 20/22 (90.9%) | 6/8 | 8/8 | 6/6 |
-| BigDataCloud (`city` field, v2.1.0 extraction) | 22/22 (100.0%) | 8/22 (36.4%) | 3/8 | 3/8 | 2/6 |
+| BigDataCloud (`city` field, v2.2.0 extraction) | 22/22 (100.0%) | 8/22 (36.4%) | 3/8 | 3/8 | 2/6 |
 
 - Photon missed two 25m points (`boston__cambridge_1_cambridge_25m` and `boston__brookline_2_brookline_25m`, both returned as `Boston`) and matched all 100m and 250m points.
-- **BigDataCloud extraction-rule sensitivity:** Under the default v2.1.0 rule (`municipality = city`, `locality = locality` distinct), BigDataCloud's `city` field reports `Boston` across all 22 transect points (`8/22` matches, `14` hierarchy mismatches). All 14 non-Boston points contain the expected municipality in `locality`, and extracting the most-specific `adminLevel: 8` entry from `localityInfo.administrative` yields **20/22** matches (missing only two 25m Boston-side points near the Cambridge and Brookline borders). BigDataCloud's free endpoint echoes the query coordinates verbatim, so it is excluded from displacement metrics and GIS vectors.
-- Public OSM Nominatim returned HTTP 629 (rate-limit cooldown) during the 2026-12-19 regeneration and was omitted from this archive; run against a self-hosted Nominatim instance (`NOMINATIM_BASE_URL`) to include it.
+- **BigDataCloud extraction-rule sensitivity.** Under the default v2.2.0 rule (`municipality = city`, `locality = locality` distinct), the BigDataCloud `city` field reports `Boston` across all 22 transect points (`8/22` matches, `14` hierarchy mismatches). All 14 non-Boston points contain the expected municipality in `locality`. Extracting the most-specific `adminLevel: 8` entry from `localityInfo.administrative` yields **20/22** matches (missing only two 25m Boston-side points near the Cambridge and Brookline borders). The BigDataCloud free endpoint echoes the query coordinates verbatim, so the runner excludes it from displacement metrics and GIS vectors.
+- Public OSM Nominatim returned HTTP 629 (rate-limit cooldown) during the 2026-12-19 regeneration and is omitted from this archive. Run against a self-hosted Nominatim instance (`NOMINATIM_BASE_URL`) to include it.
 
 ### 2. Cambridge and Somerville authoritative addresses and 25m recovery (`us-ma-cambridge-somerville-addresses`)
 
-12 distinct MassGIS Master Address Points (`BC` building centroids, `BEP` building entry points, and `PC` parcel centroids across Cambridge and Somerville, grouped from 56 co-located records in [`source-extract.geojson`](suites/us-ma-cambridge-somerville-addresses/source-extract.geojson) so multi-number buildings retain all valid house numbers) evaluated at 0m on authoritative tasks (`country`, `municipality`, `postal_code`, `street`, `address`), plus 12 displaced points at 25m evaluated separately on `address_recovery`. Replay offline from [`results/us-ma-cambridge-somerville-addresses-2026-12-19.json`](results/us-ma-cambridge-somerville-addresses-2026-12-19.json):
+This suite contains 12 distinct MassGIS Master Address Points (`BC` building centroids, `BEP` building entry points, and `PC` parcel centroids across Cambridge and Somerville). They are grouped from 56 co-located records in [`source-extract.geojson`](suites/us-ma-cambridge-somerville-addresses/source-extract.geojson) so multi-number buildings retain all valid house numbers. The suite evaluates these 12 points at 0m on authoritative tasks (`country`, `municipality`, `postal_code`, `street`, `address`), plus 12 displaced points at 25m evaluated separately on `address_recovery`.
+
+Replay offline from the `01:46Z` full 24-case run ([`results/us-ma-cambridge-somerville-addresses-2026-12-19.json`](results/us-ma-cambridge-somerville-addresses-2026-12-19.json)) and the `01:23Z` complete 12-point `0m` Nominatim capture preserved from before co-located grouping changed the `25m` displaced coordinates ([`results/us-ma-cambridge-somerville-addresses-nominatim-0m-2026-12-19.json`](results/us-ma-cambridge-somerville-addresses-nominatim-0m-2026-12-19.json)):
 
 | Provider | Municipality (0m) | Postal code (0m) | Street (0m) | Address (0m) | Wrong bldg / Ambig / St-only (0m) | Address recovery (25m) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Photon | 11/12 (91.7%) | 10/12 (83.3%) | 10/12 (83.3%) | 4/12 (33.3%) | 5 / 0 / 1 | 0/12 (0.0%) |
-| OSM Nominatim (`zoom=18`)* | 4/4 (100.0%) | 3/4 (75.0%) | 3/4 (75.0%) | 2/4 (50.0%) | 0 / 0 / 1 | 0/3 (0.0%) |
+| Photon (`01:46Z` archive) | 11/12 (91.7%) | 10/12 (83.3%) | 10/12 (83.3%) | 4/12 (33.3%) | 5 / 0 / 1 | 0/12 (0.0%) |
+| OSM Nominatim (`zoom=18`, `01:23Z` `0m` capture)\* | 10/12 (83.3%) | 10/12 (83.3%) | 7/12 (58.3%) | 4/12 (33.3%) | 1 / 0 / 2 | n/a |
+| OSM Nominatim (`zoom=18`, `01:46Z` rate-limited run)\*\* | 4/4 (100.0%) | 3/4 (75.0%) | 3/4 (75.0%) | 2/4 (50.0%) | 0 / 0 / 1 | 0/3 (0.0%) |
 
-\* Public Nominatim returned HTTP 629 (`unavailable`) on 8 of 12 `0m` cases and 9 of 12 `25m` cases; unavailable responses stay separated from evaluated accuracy.
+\* Preserved from the `2026-12-19T01:23:01Z` capture on the identical 12 authoritative `0m` coordinates (`25m` displaced coordinates changed after co-located record grouping and are omitted from that archive).
+
+\*\* During the `01:46Z` rerun, public Nominatim returned HTTP 629 (`unavailable`) on 8 of 12 `0m` cases and 9 of 12 `25m` cases. Unavailable responses stay separate from evaluated accuracy.
 
 Observed failure modes and reference notes in the archived responses:
 
-- **Multi-address grouping:** Four sampled buildings carry multiple valid MassGIS house numbers at identical coordinates (`23|25 Vincent St`, `6|6A Chester St`, `41|43 Fifth St`, `181|185 Washington St`). Nominatim's `23;25 Vincent Street` (`3619138_0m`) passes as an exact match rather than a wrong-building error.
-- **Boundary-sensitive reference point:** Parcel centroid `3617887_0m` (`1437 Cambridge St`) lies **0.4m** from the MassGIS Census 2020 municipal boundary and is flagged `boundary_sensitive=true` in `cases.csv`.
-- **OSM data and snapping errors:** Both providers returned transposed OSM postcode `02318` for `02138` and `2 Prescott Street` for `391 Harvard Street` (`3620324_0m`), Photon snapped `3617249_0m` (`PC`, 10.1m from the border) to Somerville, and 25m offsets landed on neighboring buildings or cross streets.
+- **Contrasting `0m` failure modes across all 12 points.** Both Photon and Nominatim tie at `4/12 (33.3%)` exact address matches. Photon snaps to adjacent wrong buildings (`5` wrong-building errors, `1` street-only abstention). Nominatim abstains to the street more often (`1` wrong-building error on `10 Cameron Ave`, `2` street-only abstentions on `22 New St` and `6|6A Chester St`), and it snaps across the border to Somerville on both `3617887_0m` (`0.4m` from the boundary) and `3617249_0m` (`10.1m` from the boundary).
+- **Multi-address grouping.** Four sampled buildings carry multiple valid MassGIS house numbers at identical coordinates (`23|25 Vincent St`, `6|6A Chester St`, `41|43 Fifth St`, `181|185 Washington St`). Nominatim's `23;25 Vincent Street` (`3619138_0m`) passes as an exact match rather than a wrong-building error.
+- **Boundary-sensitive reference point.** Parcel centroid `3617887_0m` (`1437 Cambridge St`) lies **0.4m** from the MassGIS Census 2020 municipal boundary and has `boundary_sensitive=true` in `cases.csv`.
+- **OSM data and snapping errors.** Both providers returned transposed OSM postcode `02318` for `02138` and `2 Prescott Street` for `391 Harvard Street` (`3620324_0m`). Photon snapped `3617249_0m` (`PC`, 10.1m from the border) to Somerville. All `25m` offsets landed on neighboring buildings or cross streets.
 
 ## Historical suite (`historical-2026-12`)
 
@@ -108,6 +114,7 @@ Replay a v2 archive using its exact archived scoring profile, task list, and SHA
 ```bash
 bun run src/cli.ts replay results/us-ma-metro-boston-transects-2026-12-19.json --renormalize
 bun run src/cli.ts replay results/us-ma-cambridge-somerville-addresses-2026-12-19.json --renormalize
+bun run src/cli.ts replay results/us-ma-cambridge-somerville-addresses-nominatim-0m-2026-12-19.json --renormalize
 ```
 
 Replay the historical December 2026 archive under the Tokyo ward sensitivity profile:
