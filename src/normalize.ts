@@ -105,9 +105,9 @@ function extractGeoJsonPoint(geometry: unknown): GeoPoint | undefined {
 
 /**
  * Normalizes Nominatim and LocationIQ reverse JSON responses.
- * Only "Unable to geocode" is treated as a legitimate empty result; any other
- * error message is classified as `unavailable` so API faults cannot pass
- * open-water cases.
+ * Only an explicit "Unable to geocode" error is treated as a validated empty
+ * result. Other error messages are `unavailable`, and an empty `address: {}`
+ * object is `malformed` so incomplete payloads never pass open-water checks.
  */
 export function normalizeOsmResponse(
   body: unknown,
@@ -158,6 +158,22 @@ export function normalizeOsmResponse(
       asNonEmptyString(address.city_district)
   })
 
+  if (
+    countryCode === null &&
+    municipality === null &&
+    locality === null &&
+    postalCode === null &&
+    street === null &&
+    houseNumber === null &&
+    adminHierarchy === undefined
+  ) {
+    return errorResponse(
+      'malformed',
+      'Empty address object in OSM response without Unable to geocode',
+      body
+    )
+  }
+
   const lat = asFiniteNumber(body.lat)
   const lon = asFiniteNumber(body.lon)
   const returned =
@@ -180,10 +196,6 @@ export function normalizeOsmResponse(
     displayName !== null && displayName !== locality
       ? `name: ${displayName}`
       : undefined
-
-  if (countryCode === null && municipality === null && locality === null) {
-    return emptyResponse(body, note)
-  }
 
   return {
     status: 'ok',
@@ -402,6 +414,12 @@ export function normalizeOndeResponse(
   }
 }
 
+/**
+ * Normalizes Google Maps Geocoding reverse responses.
+ * Street, house number, and postal code are extracted strictly from the top
+ * candidate (`results[0]`) so components from different address candidates are
+ * never combined into a synthetic address.
+ */
 export function normalizeGoogleResponse(
   body: unknown,
   query?: GeoPoint
@@ -426,6 +444,31 @@ export function normalizeGoogleResponse(
     return emptyResponse(body)
   }
 
+  const top = isRecord(body.results[0]) ? body.results[0] : null
+  if (top === null || !Array.isArray(top.address_components)) {
+    return errorResponse('malformed', 'Google top result missing address_components', body)
+  }
+
+  let street: string | null = null
+  let houseNumber: string | null = null
+  let postalCode: string | null = null
+
+  for (const component of top.address_components) {
+    if (!isRecord(component) || !Array.isArray(component.types)) continue
+    const types = component.types.filter(
+      (type): type is string => typeof type === 'string'
+    )
+    if (street === null && types.includes('route')) {
+      street = asNonEmptyString(component.long_name)
+    }
+    if (houseNumber === null && types.includes('street_number')) {
+      houseNumber = asNonEmptyString(component.long_name)
+    }
+    if (postalCode === null && types.includes('postal_code')) {
+      postalCode = asNonEmptyString(component.long_name)
+    }
+  }
+
   let locality: string | null = null
   let postalTown: string | null = null
   let admin1: string | null = null
@@ -433,9 +476,6 @@ export function normalizeGoogleResponse(
   let admin3: string | null = null
   let sublocality: string | null = null
   let countryCode: string | null = null
-  let postalCode: string | null = null
-  let street: string | null = null
-  let houseNumber: string | null = null
 
   for (const item of body.results) {
     if (!isRecord(item) || !Array.isArray(item.address_components)) continue
@@ -468,28 +508,17 @@ export function normalizeGoogleResponse(
       if (countryCode === null && types.includes('country')) {
         countryCode = asCountryCode(component.short_name)
       }
-      if (postalCode === null && types.includes('postal_code')) {
-        postalCode = asNonEmptyString(component.long_name)
-      }
-      if (street === null && types.includes('route')) {
-        street = asNonEmptyString(component.long_name)
-      }
-      if (houseNumber === null && types.includes('street_number')) {
-        houseNumber = asNonEmptyString(component.long_name)
-      }
     }
   }
 
-  const top = isRecord(body.results[0]) ? body.results[0] : null
-  const formattedAddress = top !== null ? asNonEmptyString(top.formatted_address) : null
-  const providerFeatureId = top !== null ? asNonEmptyString(top.place_id) : null
-  const topTypes =
-    top !== null && Array.isArray(top.types)
-      ? top.types.filter((t): t is string => typeof t === 'string')
-      : []
+  const formattedAddress = asNonEmptyString(top.formatted_address)
+  const providerFeatureId = asNonEmptyString(top.place_id)
+  const topTypes = Array.isArray(top.types)
+    ? top.types.filter((t): t is string => typeof t === 'string')
+    : []
   const featureType = topTypes[0]
   let returned: GeoPoint | undefined
-  if (top !== null && isRecord(top.geometry) && isRecord(top.geometry.location)) {
+  if (isRecord(top.geometry) && isRecord(top.geometry.location)) {
     const lat = asFiniteNumber(top.geometry.location.lat)
     const lng = asFiniteNumber(top.geometry.location.lng)
     if (lat !== undefined && lng !== undefined) {
@@ -687,166 +716,6 @@ export function normalizeGeoapifyResponse(
   }
 }
 
-export function normalizeHereResponse(
-  body: unknown,
-  query?: GeoPoint
-): NormalizedResponse {
-  if (!isRecord(body)) {
-    return errorResponse('malformed', 'Unexpected JSON shape', body)
-  }
-  if (typeof body.error === 'string' || typeof body.title === 'string') {
-    if (!Array.isArray(body.items)) {
-      const msg =
-        asNonEmptyString(body.error_description) ??
-        asNonEmptyString(body.cause) ??
-        asNonEmptyString(body.title) ??
-        asNonEmptyString(body.error) ??
-        'HERE API error'
-      return errorResponse('unavailable', msg, body)
-    }
-  }
-  if (!Array.isArray(body.items)) {
-    return errorResponse('malformed', 'Missing items array in HERE response', body)
-  }
-  if (body.items.length === 0) {
-    return emptyResponse(body)
-  }
-  const first = body.items[0]
-  if (!isRecord(first) || !isRecord(first.address)) {
-    return errorResponse('malformed', 'HERE item missing address', body)
-  }
-
-  const addr = first.address
-  const city = asNonEmptyString(addr.city)
-  const countryCodeAlpha2 =
-    asCountryCode(addr.countryCode)?.length === 2
-      ? asCountryCode(addr.countryCode)
-      : null
-  const postalCode = asNonEmptyString(addr.postalCode)
-  const street = asNonEmptyString(addr.street)
-  const houseNumber = asNonEmptyString(addr.houseNumber)
-  const formattedAddress = asNonEmptyString(addr.label)
-  const featureType = asNonEmptyString(first.resultType)
-  const providerFeatureId = asNonEmptyString(first.id)
-  const adminHierarchy = buildAdminHierarchy({
-    admin1: asNonEmptyString(addr.state),
-    admin2: asNonEmptyString(addr.county),
-    sublocality: asNonEmptyString(addr.district)
-  })
-
-  let returned: GeoPoint | undefined
-  if (isRecord(first.position)) {
-    const lat = asFiniteNumber(first.position.lat)
-    const lng = asFiniteNumber(first.position.lng)
-    if (lat !== undefined && lng !== undefined) {
-      returned = { latitude: lat, longitude: lng }
-    }
-  }
-
-  const note =
-    countryCodeAlpha2 === null && asNonEmptyString(addr.countryCode) !== null
-      ? `countryCode_iso3: ${String(addr.countryCode)}`
-      : undefined
-
-  return {
-    status: 'ok',
-    countryCode: countryCodeAlpha2,
-    municipality: city,
-    locality: city,
-    ...(adminHierarchy !== undefined ? { adminHierarchy } : {}),
-    ...(postalCode !== null ? { postalCode } : {}),
-    ...(street !== null ? { street } : {}),
-    ...(houseNumber !== null ? { houseNumber } : {}),
-    ...(formattedAddress !== null ? { formattedAddress } : {}),
-    ...withDisplacement(query, returned),
-    ...(featureType !== null ? { featureType } : {}),
-    ...(providerFeatureId !== null ? { providerFeatureId } : {}),
-    ...(note !== undefined ? { note } : {}),
-    raw: body
-  }
-}
-
-export function normalizeOpenCageResponse(
-  body: unknown,
-  query?: GeoPoint
-): NormalizedResponse {
-  if (!isRecord(body)) {
-    return errorResponse('malformed', 'Unexpected JSON shape', body)
-  }
-  if (isRecord(body.status) && typeof body.status.code === 'number' && body.status.code >= 400) {
-    return errorResponse(
-      'unavailable',
-      asNonEmptyString(body.status.message) ?? `OpenCage error ${body.status.code}`,
-      body
-    )
-  }
-  if (!Array.isArray(body.results)) {
-    return errorResponse('malformed', 'Missing results array in OpenCage response', body)
-  }
-  if (body.results.length === 0) {
-    return emptyResponse(body)
-  }
-  const first = body.results[0]
-  if (!isRecord(first) || !isRecord(first.components)) {
-    return errorResponse('malformed', 'OpenCage result missing components', body)
-  }
-
-  const comp = first.components
-  const countryCode =
-    asCountryCode(comp['ISO_3166-1_alpha-2']) ??
-    asCountryCode(comp.country_code)
-  const municipality =
-    asNonEmptyString(comp.municipality) ??
-    asNonEmptyString(comp.city) ??
-    asNonEmptyString(comp.town) ??
-    asNonEmptyString(comp.village) ??
-    null
-  const locality =
-    asNonEmptyString(comp.city) ??
-    asNonEmptyString(comp.town) ??
-    asNonEmptyString(comp.village) ??
-    asNonEmptyString(comp.municipality) ??
-    null
-  const postalCode = asNonEmptyString(comp.postcode)
-  const street = asNonEmptyString(comp.road)
-  const houseNumber = asNonEmptyString(comp.house_number)
-  const formattedAddress = asNonEmptyString(first.formatted)
-  const featureType = asNonEmptyString(comp._type)
-  const adminHierarchy = buildAdminHierarchy({
-    admin1: asNonEmptyString(comp.state),
-    admin2: asNonEmptyString(comp.county),
-    sublocality: asNonEmptyString(comp.suburb) ?? asNonEmptyString(comp.neighbourhood)
-  })
-
-  let returned: GeoPoint | undefined
-  if (isRecord(first.geometry)) {
-    const lat = asFiniteNumber(first.geometry.lat)
-    const lng = asFiniteNumber(first.geometry.lng)
-    if (lat !== undefined && lng !== undefined) {
-      returned = { latitude: lat, longitude: lng }
-    }
-  }
-
-  if (countryCode === null && municipality === null && locality === null) {
-    return emptyResponse(body, featureType ? `_type: ${featureType}` : undefined)
-  }
-
-  return {
-    status: 'ok',
-    countryCode,
-    municipality,
-    locality,
-    ...(adminHierarchy !== undefined ? { adminHierarchy } : {}),
-    ...(postalCode !== null ? { postalCode } : {}),
-    ...(street !== null ? { street } : {}),
-    ...(houseNumber !== null ? { houseNumber } : {}),
-    ...(formattedAddress !== null ? { formattedAddress } : {}),
-    ...withDisplacement(query, returned),
-    ...(featureType !== null ? { featureType } : {}),
-    raw: body
-  }
-}
-
 export function normalizeImportedRecord(
   record: unknown,
   query?: GeoPoint
@@ -893,6 +762,9 @@ export function normalizeImportedRecord(
   const houseNumber =
     asNonEmptyString(record.houseNumber) ??
     asNonEmptyString(record.house_number)
+  const formattedAddress =
+    asNonEmptyString(record.formattedAddress) ??
+    asNonEmptyString(record.formatted_address)
   const adminHierarchy = buildAdminHierarchy({
     admin1: asNonEmptyString(record.admin1),
     admin2: asNonEmptyString(record.admin2),
@@ -907,16 +779,20 @@ export function normalizeImportedRecord(
       ? { latitude: retLat, longitude: retLon }
       : undefined
 
-  const isEmpty =
-    rawStatus === 'empty' ||
-    (countryCode === null &&
-      municipality === null &&
-      locality === null &&
-      postalCode === null &&
-      street === null &&
-      houseNumber === null)
+  const hasAnyGeoField =
+    countryCode !== null ||
+    municipality !== null ||
+    locality !== null ||
+    postalCode !== null ||
+    street !== null ||
+    houseNumber !== null ||
+    formattedAddress !== null ||
+    adminHierarchy !== undefined
 
-  if (isEmpty) {
+  if (rawStatus === 'empty' && !hasAnyGeoField) {
+    return emptyResponse(record, asNonEmptyString(record.note) ?? undefined)
+  }
+  if (!hasAnyGeoField) {
     return emptyResponse(record, asNonEmptyString(record.note) ?? undefined)
   }
 
@@ -929,6 +805,7 @@ export function normalizeImportedRecord(
     ...(postalCode !== null ? { postalCode } : {}),
     ...(street !== null ? { street } : {}),
     ...(houseNumber !== null ? { houseNumber } : {}),
+    ...(formattedAddress !== null ? { formattedAddress } : {}),
     ...withDisplacement(query, returned),
     ...(asNonEmptyString(record.featureType) !== null
       ? { featureType: asNonEmptyString(record.featureType) ?? undefined }
@@ -953,7 +830,9 @@ export function normalizeRawByProviderId(
 ): NormalizedResponse | null {
   switch (providerId) {
     case 'nominatim':
+    case 'nominatim-address':
     case 'locationiq':
+    case 'locationiq-address':
       return normalizeOsmResponse(raw, query)
     case 'photon':
       return normalizePhotonResponse(raw, query)
@@ -967,10 +846,6 @@ export function normalizeRawByProviderId(
       return normalizeMapboxResponse(raw, query)
     case 'geoapify':
       return normalizeGeoapifyResponse(raw, query)
-    case 'here':
-      return normalizeHereResponse(raw, query)
-    case 'opencage':
-      return normalizeOpenCageResponse(raw, query)
     default:
       return null
   }

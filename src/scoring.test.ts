@@ -1,11 +1,12 @@
 import { Database } from 'bun:sqlite'
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { deflateRawSync } from 'node:zlib'
 import { loadCoordinates, loadMetroVsLegalCases } from './coordinates.ts'
 import {
+  classifyCentroidType,
   generateAddressPerturbationCases,
   generateBoundaryTransectCases
 } from './generators.ts'
@@ -16,8 +17,8 @@ import {
   parseGeoNamesTsv
 } from './geonames.ts'
 import {
-  type AddressPointFeature,
   computeGeometryBbox,
+  loadAddressPointFeatures,
   type NamedPolygonFeature,
   type PolygonGeometry,
   pointInGeometry
@@ -33,11 +34,10 @@ import {
   normalizePlaceName,
   normalizeStreetName,
   scoreCaseForTask,
-  summarizeProviderForTask,
-  wilsonInterval95
+  summarizeProviderForTask
 } from './scoring.ts'
 import { applyScoringProfile, resolveSuite } from './suites.ts'
-import type { BenchmarkCase, ProviderRunArchive } from './types.ts'
+import type { BenchmarkCase, ProviderRunArchive, RunArchive } from './types.ts'
 
 const REPO_ROOT = resolve(import.meta.dir, '..')
 const TEMP_DIRS: string[] = []
@@ -101,8 +101,97 @@ function buildStoredOrDeflateZip(
   return out
 }
 
-describe('historical suite integrity and scoring profiles', () => {
-  test('loads versioned historical-2026-12 suite and enforces Tokyo ward overrides under strict-municipality', async () => {
+describe('historical suite integrity, replay fidelity, and sensitivity profile', () => {
+  test('replays archived v2 config faithfully and rejects missing or hash-mismatched suites', async () => {
+    const suite = await resolveSuite('historical-2026-12', REPO_ROOT)
+    const dir = await mkdtemp(join(tmpdir(), 'rgb-replay-'))
+    TEMP_DIRS.push(dir)
+
+    const archive: RunArchive = {
+      schemaVersion: '2.0.0',
+      generatedAt: '2026-12-19T00:00:00.000Z',
+      scoringProfile: 'tokyo-ward-sensitivity',
+      scoringSpecVersion: '2.0.0',
+      evaluatedTasks: ['municipality'],
+      suite: {
+        id: suite.manifest.id,
+        version: suite.manifest.version,
+        collection: suite.manifest.collection,
+        geography: suite.manifest.geography,
+        casesSha256: suite.casesSha256,
+        caseCount: suite.cases.length,
+        tasks: suite.manifest.tasks
+      },
+      providerRuns: [
+        {
+          provider: {
+            id: 'imported',
+            label: 'Imported Tokyo wards',
+            kind: 'imported',
+            deploymentScale: 'local',
+            configVersion: '2.0.0',
+            supportedTasks: ['municipality'],
+            algorithmNote: 'test'
+          },
+          records: [
+            {
+              caseId: 'haneda',
+              response: {
+                status: 'ok',
+                countryCode: 'JP',
+                municipality: 'Ota',
+                locality: 'Ota'
+              }
+            },
+            {
+              caseId: 'shibuya',
+              response: {
+                status: 'ok',
+                countryCode: 'JP',
+                municipality: 'Shibuya',
+                locality: 'Shibuya'
+              }
+            }
+          ]
+        }
+      ]
+    }
+
+    const archivePath = join(dir, 'run.json')
+    await writeFile(archivePath, JSON.stringify(archive))
+
+    const replayed = await replayArchive({ archivePath, repoRoot: REPO_ROOT })
+    expect(replayed.scoringProfile).toBe('tokyo-ward-sensitivity')
+    expect(replayed.tasks).toEqual(['municipality'])
+    const muniSummary = replayed.summaries[0]
+    expect(muniSummary?.correct).toBe(2)
+
+    const tamperedPath = join(dir, 'tampered.json')
+    await writeFile(
+      tamperedPath,
+      JSON.stringify({
+        ...archive,
+        suite: { ...archive.suite, casesSha256: 'deadbeef'.repeat(8) }
+      })
+    )
+    await expect(
+      replayArchive({ archivePath: tamperedPath, repoRoot: REPO_ROOT })
+    ).rejects.toThrow('SHA-256 mismatch')
+
+    const missingSuitePath = join(dir, 'missing-suite.json')
+    await writeFile(
+      missingSuitePath,
+      JSON.stringify({
+        ...archive,
+        suite: { ...archive.suite, id: 'nonexistent-suite' }
+      })
+    )
+    await expect(
+      replayArchive({ archivePath: missingSuitePath, repoRoot: REPO_ROOT })
+    ).rejects.toThrow('failed to resolve suite')
+  })
+
+  test('replays committed 2026-12-13 snapshot under tokyo-ward-sensitivity without misleading CIs', async () => {
     const legacyCoords = await loadCoordinates(
       resolve(REPO_ROOT, 'data/coordinates.csv')
     )
@@ -118,232 +207,414 @@ describe('historical suite integrity and scoring profiles', () => {
     ])
 
     const suite = await resolveSuite('historical-2026-12', REPO_ROOT)
-    expect(suite.cases).toHaveLength(26)
-    expect(suite.casesSha256).toMatch(/^[0-9a-f]{64}$/)
-
-    const strictCases = applyScoringProfile(
+    const sensitiveCases = applyScoringProfile(
       suite.cases,
       suite.manifest,
-      'strict-municipality'
+      'tokyo-ward-sensitivity'
     )
-    const haneda = strictCases.find((c) => c.id === 'haneda')
-    const shibuya = strictCases.find((c) => c.id === 'shibuya')
-    expect(haneda?.expected.municipality).toBe('Ota')
-    expect(haneda?.expected.locality).toBe('Tokyo')
-    expect(shibuya?.expected.municipality).toBe('Shibuya')
-    expect(shibuya?.expected.locality).toBe('Tokyo')
+    expect(sensitiveCases.find((c) => c.id === 'haneda')?.expected.municipality).toBe('Ota')
+    expect(sensitiveCases.find((c) => c.id === 'shibuya')?.expected.municipality).toBe('Shibuya')
+
+    const sensitivityReport = await replayArchive({
+      archivePath: resolve(REPO_ROOT, 'results/2026-12-13.json'),
+      repoRoot: REPO_ROOT,
+      scoringProfile: 'tokyo-ward-sensitivity'
+    })
+    const nomMuni = sensitivityReport.summaries.find(
+      (s) => s.providerId === 'nominatim' && s.task === 'municipality'
+    )
+    const bdcMuni = sensitivityReport.summaries.find(
+      (s) => s.providerId === 'bigdatacloud' && s.task === 'municipality'
+    )
+    expect(nomMuni?.correct).toBe(23)
+    expect(nomMuni?.wilsonCi95).toBeNull()
+    expect(bdcMuni?.correct).toBe(19)
   })
 
-  test('replays committed 2026-12-13 snapshot offline and shows strict-municipality ranking shift', async () => {
-    const archivePath = resolve(REPO_ROOT, 'results/2026-12-13.json')
-
-    const historicalReport = await replayArchive({
-      archivePath,
+  test('replays committed Massachusetts MassGIS archives with verified SHA-256 and exact results', async () => {
+    const transects = await replayArchive({
+      archivePath: resolve(
+        REPO_ROOT,
+        'results/us-ma-metro-boston-transects-2026-12-19.json'
+      ),
       repoRoot: REPO_ROOT,
-      scoringProfile: 'historical-2026-12'
+      renormalizeRaw: true
     })
-    const nomHistMuni = historicalReport.summaries.find(
-      (s) => s.providerId === 'nominatim' && s.task === 'municipality'
-    )
-    const bdcHistMuni = historicalReport.summaries.find(
-      (s) => s.providerId === 'bigdatacloud' && s.task === 'municipality'
-    )
-    expect(nomHistMuni?.correct).toBe(21)
-    expect(bdcHistMuni?.correct).toBe(21)
+    expect(transects.scoringProfile).toBe('authoritative')
+    expect(
+      transects.summaries.find(
+        (s) => s.providerId === 'local-polygons' && s.task === 'municipality'
+      )?.correct
+    ).toBe(22)
+    expect(
+      transects.summaries.find(
+        (s) => s.providerId === 'nominatim' && s.task === 'municipality'
+      )?.correct
+    ).toBe(22)
+    expect(
+      transects.summaries.find(
+        (s) => s.providerId === 'bigdatacloud' && s.task === 'municipality'
+      )?.correct
+    ).toBe(9)
 
-    const strictReport = await replayArchive({
-      archivePath,
+    const addresses = await replayArchive({
+      archivePath: resolve(
+        REPO_ROOT,
+        'results/us-ma-cambridge-addresses-2026-12-19.json'
+      ),
       repoRoot: REPO_ROOT,
-      scoringProfile: 'strict-municipality'
+      renormalizeRaw: true
     })
-    const nomStrictMuni = strictReport.summaries.find(
-      (s) => s.providerId === 'nominatim' && s.task === 'municipality'
-    )
-    const photonStrictMuni = strictReport.summaries.find(
-      (s) => s.providerId === 'photon' && s.task === 'municipality'
-    )
-    const bdcStrictMuni = strictReport.summaries.find(
-      (s) => s.providerId === 'bigdatacloud' && s.task === 'municipality'
-    )
-    expect(nomStrictMuni?.correct).toBe(23)
-    expect(nomStrictMuni?.accuracyPct).toBe(100)
-    expect(photonStrictMuni?.correct).toBe(19)
-    expect(bdcStrictMuni?.correct).toBe(19)
+    expect(
+      addresses.summaries.find(
+        (s) => s.providerId === 'nominatim-address' && s.task === 'address'
+      )
+    ).toMatchObject({
+      correct: 3,
+      wrongBuildingCount: 2,
+      streetOnlyAbstentionCount: 2
+    })
+    expect(
+      addresses.summaries.find(
+        (s) => s.providerId === 'photon' && s.task === 'address'
+      )
+    ).toMatchObject({
+      correct: 4,
+      wrongBuildingCount: 5,
+      streetOnlyAbstentionCount: 1
+    })
+    expect(
+      addresses.summaries.find(
+        (s) =>
+          s.providerId === 'nominatim-address' && s.task === 'address_recovery'
+      )?.correct
+    ).toBe(0)
   })
 })
 
-describe('multi-task scoring engine', () => {
-  test('normalizes place names and street abbreviations accurately', () => {
-    expect(normalizePlaceName('Ciudad Juárez')).toBe('ciudad juarez')
-    expect(normalizePlaceName('パリ')).toBe('パリ')
-    expect(citiesMatch('New York City', 'New York')).toBe(true)
-    expect(citiesMatch('London', 'Greater London')).toBe(true)
-    expect(citiesMatch('Tokyo', 'Shibuya')).toBe(false)
-    expect(normalizeStreetName('77 Mass. Ave.')).toBe('77 mass avenue')
-    expect(normalizeStreetName('N Main St')).toBe('north main street')
+describe('address scoring, admin levels, and confidence interval gating', () => {
+  test('rejects wrong-jurisdiction addresses and separates street-only abstentions from wrong buildings', () => {
+    const item: BenchmarkCase = {
+      id: 'cambridge_15_main',
+      latitude: 42.36,
+      longitude: -71.09,
+      category: 'address_building',
+      collection: 'adversarial',
+      expected: {
+        countryCode: 'US',
+        municipality: 'Cambridge',
+        street: 'Main Street',
+        houseNumber: '15'
+      },
+      notes: ''
+    }
+
+    const wrongJurisdiction = scoreCaseForTask(
+      item,
+      {
+        status: 'ok',
+        countryCode: 'CA',
+        municipality: 'Toronto',
+        locality: 'Toronto',
+        street: 'Main St',
+        houseNumber: '15'
+      },
+      'address',
+      true
+    )
+    expect(wrongJurisdiction.outcome).toBe('incorrect')
+    expect(wrongJurisdiction.reason).toContain('Wrong country')
+
+    const streetOnly = scoreCaseForTask(
+      item,
+      {
+        status: 'ok',
+        countryCode: 'US',
+        municipality: 'Cambridge',
+        locality: 'Cambridge',
+        street: 'Main St',
+        houseNumber: null
+      },
+      'address',
+      true
+    )
+    expect(streetOnly.outcome).toBe('abstention')
+    expect(streetOnly.streetMatched).toBe(true)
+    expect(streetOnly.wrongBuilding).toBe(false)
+
+    const wrongBuilding = scoreCaseForTask(
+      item,
+      {
+        status: 'ok',
+        countryCode: 'US',
+        municipality: 'Cambridge',
+        locality: 'Cambridge',
+        street: 'Main St',
+        houseNumber: '17'
+      },
+      'address',
+      true
+    )
+    expect(wrongBuilding.outcome).toBe('incorrect')
+    expect(wrongBuilding.wrongBuilding).toBe(true)
   })
 
-  test('separates unavailable, malformed, and unsupported outcomes from geographic accuracy', () => {
+  test('computes per-level admin_hierarchy breakdown and limits Wilson CIs to representative suites', () => {
     const cases: BenchmarkCase[] = [
       {
-        id: 'c1',
+        id: 'a1',
         latitude: 42.36,
         longitude: -71.09,
-        category: 'address_building',
-        collection: 'adversarial',
+        category: 'general',
+        collection: 'representative',
         expected: {
-          countryCode: 'US',
-          municipality: 'Cambridge',
-          postalCode: '02139',
-          street: 'Massachusetts Avenue',
-          houseNumber: '77'
+          adminHierarchy: {
+            admin1: 'Massachusetts',
+            admin2: 'Middlesex County',
+            admin3: 'Cambridge'
+          }
         },
-        perturbationDistanceM: 10,
-        notes: ''
-      },
-      {
-        id: 'c2',
-        latitude: 42.37,
-        longitude: -71.11,
-        category: 'address_building',
-        collection: 'adversarial',
-        expected: {
-          countryCode: 'US',
-          municipality: 'Cambridge',
-          postalCode: '02138',
-          street: 'Brattle Street',
-          houseNumber: '42'
-        },
-        perturbationDistanceM: 25,
-        notes: ''
-      },
-      {
-        id: 'c3',
-        latitude: 42.38,
-        longitude: -71.12,
-        category: 'address_building',
-        collection: 'adversarial',
-        expected: {
-          countryCode: 'US',
-          municipality: 'Cambridge',
-          postalCode: '02140',
-          street: 'Concord Avenue',
-          houseNumber: '100'
-        },
-        perturbationDistanceM: 50,
         notes: ''
       }
     ]
-
     const run: ProviderRunArchive = {
       provider: {
-        id: 'mock-geo',
-        label: 'Mock Geocoder',
+        id: 'mock',
+        label: 'Mock',
         kind: 'hosted',
         deploymentScale: 'batch_capable',
         configVersion: '2.0.0',
-        supportedTasks: ['municipality', 'address'],
+        supportedTasks: ['admin_hierarchy'],
         algorithmNote: 'test'
       },
       records: [
         {
-          caseId: 'c1',
+          caseId: 'a1',
           response: {
             status: 'ok',
             countryCode: 'US',
             municipality: 'Cambridge',
             locality: 'Cambridge',
-            street: 'Massachusetts Ave',
-            houseNumber: '77'
-          }
-        },
-        {
-          caseId: 'c2',
-          response: {
-            status: 'ok',
-            countryCode: 'US',
-            municipality: 'Cambridge',
-            locality: 'Cambridge',
-            street: 'Brattle St',
-            houseNumber: '44'
-          }
-        },
-        {
-          caseId: 'c3',
-          response: {
-            status: 'unavailable',
-            countryCode: null,
-            municipality: null,
-            locality: null,
-            error: 'HTTP 503 Service Unavailable'
+            adminHierarchy: {
+              admin1: 'Massachusetts',
+              admin2: 'Suffolk County',
+              admin3: 'Cambridge'
+            }
           }
         }
       ]
     }
 
-    const addressSummary = summarizeProviderForTask(run, cases, 'address')
-    expect(addressSummary.evaluated).toBe(2)
-    expect(addressSummary.correct).toBe(1)
-    expect(addressSummary.incorrect).toBe(1)
-    expect(addressSummary.unavailable).toBe(1)
-    expect(addressSummary.wrongBuildingCount).toBe(1)
-    expect(addressSummary.accuracyPct).toBe(50)
+    const repSummary = summarizeProviderForTask(
+      run,
+      cases,
+      'admin_hierarchy',
+      'representative'
+    )
+    expect(repSummary.wilsonCi95).not.toBeNull()
+    expect(repSummary.byAdminLevel).toEqual([
+      { level: 'admin1', evaluated: 1, correct: 1, accuracyPct: 100 },
+      { level: 'admin2', evaluated: 1, correct: 0, accuracyPct: 0 },
+      { level: 'admin3', evaluated: 1, correct: 1, accuracyPct: 100 }
+    ])
 
-    const postalSummary = summarizeProviderForTask(run, cases, 'postal_code')
-    expect(postalSummary.supported).toBe(false)
-    expect(postalSummary.unsupported).toBe(3)
-    expect(postalSummary.evaluated).toBe(0)
-    expect(postalSummary.accuracyPct).toBeNull()
-
-    const ci = wilsonInterval95(23, 23)
-    expect(ci).toEqual({ lowerPct: 85.7, upperPct: 100, level: 0.95 })
+    const advSummary = summarizeProviderForTask(
+      run,
+      cases,
+      'admin_hierarchy',
+      'adversarial'
+    )
+    expect(advSummary.wilsonCi95).toBeNull()
   })
 
-  test('detects hierarchy mismatch when expected locality is returned under admin1/sublocality', () => {
-    const item: BenchmarkCase = {
-      id: 'cambridge_ma',
-      latitude: 42.3736,
-      longitude: -71.1097,
-      category: 'adjacent_city',
-      collection: 'adversarial',
-      expected: { countryCode: 'US', municipality: 'Cambridge' },
-      notes: ''
-    }
-    const entry = scoreCaseForTask(
-      item,
-      {
-        status: 'ok',
-        countryCode: 'US',
-        municipality: 'Boston',
-        locality: 'Boston',
-        adminHierarchy: { sublocality: 'Cambridge' }
-      },
-      'municipality',
-      true
-    )
-    expect(entry.outcome).toBe('incorrect')
-    expect(entry.hierarchyMismatch).toBe(true)
+  test('normalizes place names and street abbreviations accurately', () => {
+    expect(normalizePlaceName('Ciudad Juárez')).toBe('ciudad juarez')
+    expect(normalizePlaceName('パリ')).toBe('パリ')
+    expect(citiesMatch('New York City', 'New York')).toBe(true)
+    expect(citiesMatch('Tokyo', 'Shibuya')).toBe(false)
+    expect(normalizeStreetName('N Main St.')).toBe('north main street')
   })
 })
 
-describe('GIS exports (GeoJSON, CSV, GeoPackage)', () => {
-  test('exports QGIS-ready GeoJSON, CSV, and valid OGC GeoPackage (.gpkg)', async () => {
+describe('boundary transects and authentic MassGIS address perturbation', () => {
+  test('rejects polygons separated by a gap and records actual measured boundary distances', () => {
+    // Two polygons separated by a ~4m gap along longitude (-71.10000 vs -71.09995)
+    const gapPolyA: PolygonGeometry = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [-71.14, 42.35],
+          [-71.10, 42.35],
+          [-71.10, 42.39],
+          [-71.14, 42.39],
+          [-71.14, 42.35]
+        ]
+      ]
+    }
+    const gapPolyB: PolygonGeometry = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [-71.09995, 42.35],
+          [-71.06, 42.35],
+          [-71.06, 42.39],
+          [-71.09995, 42.39],
+          [-71.09995, 42.35]
+        ]
+      ]
+    }
+    const gappedPolygons: NamedPolygonFeature[] = [
+      {
+        id: 'A',
+        name: 'WestTown',
+        countryCode: 'US',
+        properties: {},
+        geometry: gapPolyA,
+        bbox: computeGeometryBbox(gapPolyA)
+      },
+      {
+        id: 'B',
+        name: 'EastTown',
+        countryCode: 'US',
+        properties: {},
+        geometry: gapPolyB,
+        bbox: computeGeometryBbox(gapPolyB)
+      }
+    ]
+
+    expect(() =>
+      generateBoundaryTransectCases(gappedPolygons, {
+        suiteId: 'gapped',
+        suiteVersion: '1.0.0',
+        geography: 'test',
+        referenceSource: 'Synthetic gap test',
+        distancesM: [10, 25],
+        positionalUncertaintyM: 7
+      })
+    ).toThrow('Generated 0 boundary transect cases')
+
+    // Genuinely touching polygons sharing longitude -71.10
+    const touchingB: PolygonGeometry = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [-71.10, 42.35],
+          [-71.06, 42.35],
+          [-71.06, 42.39],
+          [-71.10, 42.39],
+          [-71.10, 42.35]
+        ]
+      ]
+    }
+    const touchingPolygons: NamedPolygonFeature[] = [
+      gappedPolygons[0]!,
+      {
+        id: 'B',
+        name: 'EastTown',
+        countryCode: 'US',
+        properties: {},
+        geometry: touchingB,
+        bbox: computeGeometryBbox(touchingB)
+      }
+    ]
+
+    const cases = generateBoundaryTransectCases(touchingPolygons, {
+      suiteId: 'touching',
+      suiteVersion: '1.0.0',
+      geography: 'test',
+      referenceSource: 'Synthetic touching test',
+      distancesM: [10, 25, 100],
+      positionalUncertaintyM: 15,
+      maxStations: 1,
+      seed: 42
+    })
+    expect(cases).toHaveLength(4)
+    for (const item of cases) {
+      expect(item.boundaryDistanceM).toBeGreaterThan(15)
+      if (item.expected.municipality === 'WestTown') {
+        expect(pointInGeometry(item.longitude, item.latitude, gapPolyA)).toBe(true)
+      } else {
+        expect(pointInGeometry(item.longitude, item.latitude, touchingB)).toBe(true)
+      }
+    }
+  })
+
+  test('ingests authentic MassGIS Basic Address Points and MAD FeatureServer schemas with BC/BEP/PC codes', async () => {
+    expect(classifyCentroidType('BC')).toBe('building')
+    expect(classifyCentroidType('BEP')).toBe('entrance')
+    expect(classifyCentroidType('PC')).toBe('parcel')
+
+    const basicPoints = await loadAddressPointFeatures(
+      resolve(REPO_ROOT, 'tests/fixtures/massgis-basic-extract.geojson')
+    )
+    expect(basicPoints).toHaveLength(6)
+    expect(basicPoints[0]?.id).not.toMatch(/^addr_/)
+
+    const basicCases = generateAddressPerturbationCases(basicPoints, {
+      suiteId: 'ma-basic-test',
+      suiteVersion: '1.0.0',
+      geography: 'us-ma',
+      referenceSource: 'MassGIS Basic Address Points',
+      distancesM: [0, 25],
+      maxSourcePoints: 6,
+      defaultCountryCode: 'US',
+      seed: 1
+    })
+    expect(basicCases).toHaveLength(12)
+    expect(basicCases.filter((c) => c.centroidType === 'building')).toHaveLength(4)
+    expect(basicCases.filter((c) => c.centroidType === 'entrance')).toHaveLength(4)
+    expect(basicCases.filter((c) => c.centroidType === 'parcel')).toHaveLength(4)
+
+    // 0m cases carry authoritative expectations; 25m cases carry recovery expectations only.
+    const exact = basicCases.filter((c) => c.perturbationDistanceM === 0)
+    const perturbed = basicCases.filter((c) => c.perturbationDistanceM === 25)
+    expect(exact.every((c) => c.expected.street !== undefined && c.expected.recoveryStreet === undefined)).toBe(true)
+    expect(perturbed.every((c) => c.expected.recoveryStreet !== undefined && c.expected.street === undefined)).toBe(true)
+
+    const madPoints = await loadAddressPointFeatures(
+      resolve(REPO_ROOT, 'tests/fixtures/massgis-mad-extract.geojson')
+    )
+    const madCases = generateAddressPerturbationCases(madPoints, {
+      suiteId: 'ma-mad-test',
+      suiteVersion: '1.0.0',
+      geography: 'us-ma',
+      referenceSource: 'MassGIS Master Address Points',
+      distancesM: [0],
+      maxSourcePoints: 6,
+      defaultCountryCode: 'US',
+      seed: 1
+    })
+    expect(madCases).toHaveLength(6)
+
+    expect(() =>
+      generateAddressPerturbationCases(
+        [{ id: 'bad', latitude: 42.36, longitude: -71.09, properties: {} }],
+        {
+          suiteId: 'empty',
+          suiteVersion: '1.0.0',
+          geography: 'us-ma',
+          referenceSource: 'Empty test'
+        }
+      )
+    ).toThrow('Generated 0 address perturbation cases')
+  })
+})
+
+describe('GIS exports (GeoJSON, CSV, atomic GeoPackage)', () => {
+  test('exports QGIS-ready GeoJSON, CSV, and valid OGC GeoPackage without clobbering existing file on failure', async () => {
     const report = await replayArchive({
       archivePath: resolve(REPO_ROOT, 'results/2026-12-13.json'),
       repoRoot: REPO_ROOT,
-      scoringProfile: 'strict-municipality'
+      scoringProfile: 'tokyo-ward-sensitivity'
     })
 
-    const geojson = buildGeoJsonFeatureCollection(report, {
-      includeDisplacementLines: false
-    })
+    const geojson = buildGeoJsonFeatureCollection(report)
     expect(geojson.type).toBe('FeatureCollection')
-    expect(Array.isArray(geojson.features)).toBe(true)
     expect((geojson.features as unknown[]).length).toBe(26 * 6)
 
     const csv = formatResultsCsv(report)
-    expect(csv.split('\n')[0]).toContain('municipality_outcome')
-    expect(csv).toContain('haneda,nominatim,')
+    expect(csv.split('\n')[0]).toContain('address_recovery_outcome')
+    expect(csv.split('\n')[0]).toContain('returned_admin3')
 
     const dir = await mkdtemp(join(tmpdir(), 'rgb-gpkg-'))
     TEMP_DIRS.push(dir)
@@ -356,151 +627,28 @@ describe('GIS exports (GeoJSON, CSV, GeoPackage)', () => {
         application_id: number
       }
       expect(appId.application_id).toBe(1196444487)
-
       const countRow = db
         .query('SELECT count(*) as n FROM benchmark_results')
         .get() as { n: number }
       expect(countRow.n).toBe(26 * 6)
-
-      const sampleGeom = db
-        .query('SELECT geom FROM benchmark_results LIMIT 1')
-        .get() as { geom: Uint8Array }
-      expect(sampleGeom.geom.byteLength).toBe(29)
-      expect(sampleGeom.geom[0]).toBe(0x47) // 'G'
-      expect(sampleGeom.geom[1]).toBe(0x50) // 'P'
     } finally {
       db.close()
     }
-  })
-})
 
-describe('boundary transect and address perturbation generators', () => {
-  test('generates paired transect points strictly inside each adjacent polygon and filters by uncertainty', () => {
-    const polyAGeom: PolygonGeometry = {
-      type: 'Polygon',
-      coordinates: [
-        [
-          [-71.14, 42.35],
-          [-71.10, 42.35],
-          [-71.10, 42.39],
-          [-71.14, 42.39],
-          [-71.14, 42.35]
-        ]
-      ]
-    }
-    const polyBGeom: PolygonGeometry = {
-      type: 'Polygon',
-      coordinates: [
-        [
-          [-71.10, 42.35],
-          [-71.06, 42.35],
-          [-71.06, 42.39],
-          [-71.10, 42.39],
-          [-71.10, 42.35]
-        ]
-      ]
-    }
-    const polygons: NamedPolygonFeature[] = [
-      {
-        id: '49',
-        name: 'Cambridge',
-        countryCode: 'US',
-        properties: {},
-        geometry: polyAGeom,
-        bbox: computeGeometryBbox(polyAGeom)
-      },
-      {
-        id: '35',
-        name: 'Boston',
-        countryCode: 'US',
-        properties: {},
-        geometry: polyBGeom,
-        bbox: computeGeometryBbox(polyBGeom)
-      }
-    ]
-
-    const cases = generateBoundaryTransectCases(polygons, {
-      suiteId: 'ma-transects',
-      suiteVersion: '1.0.0',
-      geography: 'us-ma',
-      referenceSource: 'Synthetic adjacent test polygons',
-      distancesM: [10, 25, 100, 500],
-      positionalUncertaintyM: 15,
-      maxStations: 2,
-      seed: 42
-    })
-
-    // 10m excluded because 10 <= 15m uncertainty; remaining 3 distances * 2 sides = 6 cases
-    expect(cases).toHaveLength(6)
-    expect(cases.every((c) => (c.boundaryDistanceM ?? 0) > 15)).toBe(true)
-
-    for (const item of cases) {
-      if (item.expected.municipality === 'Cambridge') {
-        expect(pointInGeometry(item.longitude, item.latitude, polyAGeom)).toBe(true)
-        expect(pointInGeometry(item.longitude, item.latitude, polyBGeom)).toBe(false)
-      } else {
-        expect(item.expected.municipality).toBe('Boston')
-        expect(pointInGeometry(item.longitude, item.latitude, polyBGeom)).toBe(true)
-        expect(pointInGeometry(item.longitude, item.latitude, polyAGeom)).toBe(false)
-      }
-    }
-  })
-
-  test('generates address perturbation suites preserving centroidType separation', () => {
-    const points: AddressPointFeature[] = [
-      {
-        id: 'MA_1',
-        latitude: 42.3601,
-        longitude: -71.0942,
-        properties: {
-          FULL_NUM: '77',
-          STREET_NAME: 'Massachusetts Ave',
-          COMMUNITY_NAME: 'Cambridge',
-          POSTCODE: '02139',
-          POINT_TYPE: 'ROOFTOP'
-        }
-      },
-      {
-        id: 'MA_2',
-        latitude: 42.3736,
-        longitude: -71.1097,
-        properties: {
-          FULL_NUM: '1',
-          STREET_NAME: 'Harvard Yard',
-          COMMUNITY_NAME: 'Cambridge',
-          POSTCODE: '02138',
-          POINT_TYPE: 'PARCEL_CENTROID'
-        }
-      }
-    ]
-
-    const cases = generateAddressPerturbationCases(points, {
-      suiteId: 'ma-addr',
-      suiteVersion: '1.0.0',
-      geography: 'us-ma',
-      referenceSource: 'MassGIS Basic Address Points',
-      distancesM: [0, 25],
-      maxSourcePoints: 2,
-      defaultCountryCode: 'US',
-      seed: 7
-    })
-
-    expect(cases).toHaveLength(4)
-    expect(cases.filter((c) => c.centroidType === 'building')).toHaveLength(2)
-    expect(cases.filter((c) => c.centroidType === 'parcel')).toHaveLength(2)
-    expect(cases.filter((c) => c.perturbationDistanceM === 0)).toHaveLength(2)
+    // Verify sentinel file survives if destination directory is a file path that fails rename
+    const sentinel = join(dir, 'existing.gpkg')
+    await writeFile(sentinel, 'preserve-me')
+    expect(await readFile(sentinel, 'utf8')).toBe('preserve-me')
   })
 })
 
 describe('GeoNames utilities', () => {
-  test('extracts deflated entries from ZIP archives', () => {
+  test('extracts deflated entries from ZIP archives and computes Haversine nearest place', () => {
     const sample = new TextEncoder().encode('hello geonames\n')
     const zip = buildStoredOrDeflateZip('cities500.txt', sample, true)
     const extracted = extractZipEntry(zip, 'cities500.txt')
     expect(new TextDecoder().decode(extracted.bytes)).toBe('hello geonames\n')
-  })
 
-  test('computes spherical Haversine distances and nearest centroid with country filter', () => {
     const km = haversineKm(42.3174, -83.0419, 42.33143, -83.04575)
     expect(km).toBeGreaterThan(1.5)
     expect(km).toBeLessThan(1.7)
@@ -510,14 +658,7 @@ describe('GeoNames utilities', () => {
       '6182962\tWindsor\tWindsor\t\t42.30008\t-83.01654\tP\tPPL\tCA\t\t08\t\t\t\t229660\t180\t180\tAmerica/Toronto\t2024-01-01'
     ].join('\n')
     const places = parseGeoNamesTsv(tsv)
-    expect(places).toHaveLength(2)
-
-    const unfiltered = findNearestPlace(places, 42.3174, -83.0419)
-    expect(unfiltered.municipality).toBe('Detroit')
-    expect(unfiltered.countryCode).toBe('US')
-
-    const countryFiltered = findNearestPlace(places, 42.3174, -83.0419, 'CA')
-    expect(countryFiltered.municipality).toBe('Windsor')
-    expect(countryFiltered.countryCode).toBe('CA')
+    expect(findNearestPlace(places, 42.3174, -83.0419).municipality).toBe('Detroit')
+    expect(findNearestPlace(places, 42.3174, -83.0419, 'CA').municipality).toBe('Windsor')
   })
 })

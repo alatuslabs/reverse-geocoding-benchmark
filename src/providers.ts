@@ -15,11 +15,9 @@ import {
   normalizeBigDataCloudResponse,
   normalizeGeoapifyResponse,
   normalizeGoogleResponse,
-  normalizeHereResponse,
   normalizeImportedRecord,
   normalizeMapboxResponse,
   normalizeOndeResponse,
-  normalizeOpenCageResponse,
   normalizeOsmResponse,
   normalizePhotonResponse
 } from './normalize.ts'
@@ -40,6 +38,9 @@ const PUBLIC_API_DELAY_MS = 250
 const PAID_API_DELAY_MS = 250
 const LOCATIONIQ_DELAY_MS = 600
 const GEONAMES_MIN_POPULATION = 15_000
+
+const PUBLIC_NOMINATIM_HOSTS = new Set(['nominatim.openstreetmap.org'])
+const PUBLIC_PHOTON_HOSTS = new Set(['photon.komoot.io'])
 
 const CITY_ONLY_TASKS: readonly BenchmarkTask[] = [
   'country',
@@ -65,6 +66,7 @@ const FULL_GEOCODER_TASKS: readonly BenchmarkTask[] = [
   'postal_code',
   'street',
   'address',
+  'address_recovery',
   'water_uninhabited'
 ]
 
@@ -74,8 +76,7 @@ export const ENV_GATED_PROVIDER_VARS: Readonly<Record<string, string>> = {
   mapbox: 'MAPBOX_ACCESS_TOKEN',
   geoapify: 'GEOAPIFY_API_KEY',
   locationiq: 'LOCATIONIQ_API_KEY',
-  here: 'HERE_API_KEY',
-  opencage: 'OPENCAGE_API_KEY'
+  'locationiq-address': 'LOCATIONIQ_API_KEY'
 }
 
 export type ProviderDefinition = {
@@ -95,6 +96,7 @@ export type ProviderRegistryOptions = {
   readonly cacheDir: string
   readonly geonamesFile?: string
   readonly polygonsFile?: string
+  readonly polygonsDefaultCountry?: string
   readonly countryPolygonsFile?: string
   readonly importFile?: string
   readonly importLabel?: string
@@ -106,8 +108,6 @@ export type ProviderRegistryOptions = {
   readonly mapboxAccessToken?: string
   readonly geoapifyApiKey?: string
   readonly locationIqApiKey?: string
-  readonly hereApiKey?: string
-  readonly openCageApiKey?: string
   readonly userAgent?: string
 }
 
@@ -119,6 +119,15 @@ function trimNonEmpty(value: string | undefined): string | undefined {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isPublicHost(urlString: string, publicHosts: ReadonlySet<string>): boolean {
+  try {
+    const parsed = new URL(urlString)
+    return publicHosts.has(parsed.hostname.toLowerCase())
+  } catch {
+    return true
+  }
 }
 
 async function fetchJsonTimed(
@@ -332,6 +341,114 @@ async function loadImportedMap(
   return map
 }
 
+function makeNominatimProvider(options: {
+  readonly id: string
+  readonly zoom: number
+  readonly baseUrl: string
+  readonly isLocal: boolean
+  readonly userAgent: string
+}): ProviderDefinition {
+  const isAddress = options.zoom >= 18
+  return {
+    capabilities: {
+      id: options.id,
+      label: options.isLocal
+        ? `OSM Nominatim (self-hosted, zoom=${options.zoom})`
+        : `OSM Nominatim (public, zoom=${options.zoom})`,
+      kind: options.isLocal ? 'self_hosted' : 'hosted',
+      deploymentScale: options.isLocal ? 'batch_capable' : 'small_sample_only',
+      configVersion: `2.0.0-zoom${options.zoom}`,
+      supportedTasks: isAddress ? FULL_GEOCODER_TASKS : ADMIN_AND_CITY_TASKS,
+      algorithmNote: isAddress
+        ? `Closest suitable OSM object at building resolution (zoom=${options.zoom}).`
+        : `Closest suitable OSM object at city resolution (zoom=${options.zoom}; does not support street or address tasks).`
+    },
+    delayMs: options.isLocal ? 0 : NOMINATIM_DELAY_MS,
+    lookup: async (lat, lon) => {
+      const url = new URL('/reverse', options.baseUrl)
+      url.searchParams.set('format', 'jsonv2')
+      url.searchParams.set('zoom', String(options.zoom))
+      url.searchParams.set('accept-language', 'en')
+      url.searchParams.set('lat', String(lat))
+      url.searchParams.set('lon', String(lon))
+      const { body, latencyMs } = await fetchJsonTimed(url.toString(), {
+        'User-Agent': options.userAgent,
+        Accept: 'application/json'
+      })
+      return attachLatency(
+        normalizeOsmResponse(body, { latitude: lat, longitude: lon }),
+        latencyMs
+      )
+    }
+  }
+}
+
+function makeLocationIqProvider(options: {
+  readonly id: string
+  readonly zoom: number
+  readonly apiKey: string
+  readonly userAgent: string
+}): ProviderDefinition {
+  const isAddress = options.zoom >= 18
+  return {
+    capabilities: {
+      id: options.id,
+      label: `LocationIQ (zoom=${options.zoom})`,
+      kind: 'hosted',
+      deploymentScale: 'batch_capable',
+      configVersion: `2.0.0-zoom${options.zoom}`,
+      supportedTasks: isAddress ? FULL_GEOCODER_TASKS : ADMIN_AND_CITY_TASKS,
+      algorithmNote: isAddress
+        ? `Hosted Nominatim-compatible reverse endpoint at building resolution (zoom=${options.zoom}).`
+        : `Hosted Nominatim-compatible reverse endpoint at city resolution (zoom=${options.zoom}; does not support street or address tasks).`
+    },
+    delayMs: LOCATIONIQ_DELAY_MS,
+    lookup: async (lat, lon) => {
+      const url = new URL('https://us1.locationiq.com/v1/reverse')
+      url.searchParams.set('key', options.apiKey)
+      url.searchParams.set('lat', String(lat))
+      url.searchParams.set('lon', String(lon))
+      url.searchParams.set('format', 'json')
+      url.searchParams.set('zoom', String(options.zoom))
+      url.searchParams.set('accept-language', 'en')
+      url.searchParams.set('addressdetails', '1')
+      const started = performance.now()
+      const response = await fetch(url.toString(), {
+        headers: {
+          'User-Agent': options.userAgent,
+          Accept: 'application/json'
+        },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      })
+      const latencyMs = Math.round(performance.now() - started)
+      if (response.status === 404) {
+        const body: unknown = await response.json().catch(() => null)
+        if (
+          isRecord(body) &&
+          typeof body.error === 'string' &&
+          body.error.trim().toLowerCase() === 'unable to geocode'
+        ) {
+          return attachLatency(
+            normalizeOsmResponse(body, { latitude: lat, longitude: lon }),
+            latencyMs
+          )
+        }
+        throw new Error(`HTTP ${response.status} ${response.statusText}`.trim())
+      }
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} ${response.statusText}`.trim())
+      }
+      return attachLatency(
+        normalizeOsmResponse(await response.json(), {
+          latitude: lat,
+          longitude: lon
+        }),
+        latencyMs
+      )
+    }
+  }
+}
+
 export function createProviderRegistry(
   options: ProviderRegistryOptions
 ): readonly ProviderDefinition[] {
@@ -343,9 +460,8 @@ export function createProviderRegistry(
   const photonBaseUrl =
     trimNonEmpty(options.photonBaseUrl) ?? 'https://photon.komoot.io'
 
-  const isLocalNominatim =
-    nominatimBaseUrl !== 'https://nominatim.openstreetmap.org'
-  const isLocalPhoton = photonBaseUrl !== 'https://photon.komoot.io'
+  const isLocalNominatim = !isPublicHost(nominatimBaseUrl, PUBLIC_NOMINATIM_HOSTS)
+  const isLocalPhoton = !isPublicHost(photonBaseUrl, PUBLIC_PHOTON_HOSTS)
 
   let datasetPromise: Promise<LoadedGeoNamesDataset> | undefined
   const loadDataset = () => {
@@ -369,37 +485,20 @@ export function createProviderRegistry(
 
   const providers: ProviderDefinition[] = [
     ...makeGeoNamesProviders(loadDataset, loadCountryPolygons),
-    {
-      capabilities: {
-        id: 'nominatim',
-        label: isLocalNominatim
-          ? 'OSM Nominatim (self-hosted)'
-          : 'OSM Nominatim (public, zoom=10)',
-        kind: isLocalNominatim ? 'self_hosted' : 'hosted',
-        deploymentScale: isLocalNominatim ? 'batch_capable' : 'small_sample_only',
-        configVersion: '2.0.0',
-        supportedTasks: FULL_GEOCODER_TASKS,
-        algorithmNote:
-          'Closest suitable OSM object at requested zoom level (not strict polygon containment).'
-      },
-      delayMs: isLocalNominatim ? 0 : NOMINATIM_DELAY_MS,
-      lookup: async (lat, lon) => {
-        const url = new URL('/reverse', nominatimBaseUrl)
-        url.searchParams.set('format', 'jsonv2')
-        url.searchParams.set('zoom', '10')
-        url.searchParams.set('accept-language', 'en')
-        url.searchParams.set('lat', String(lat))
-        url.searchParams.set('lon', String(lon))
-        const { body, latencyMs } = await fetchJsonTimed(url.toString(), {
-          'User-Agent': userAgent,
-          Accept: 'application/json'
-        })
-        return attachLatency(
-          normalizeOsmResponse(body, { latitude: lat, longitude: lon }),
-          latencyMs
-        )
-      }
-    },
+    makeNominatimProvider({
+      id: 'nominatim',
+      zoom: 10,
+      baseUrl: nominatimBaseUrl,
+      isLocal: isLocalNominatim,
+      userAgent
+    }),
+    makeNominatimProvider({
+      id: 'nominatim-address',
+      zoom: 18,
+      baseUrl: nominatimBaseUrl,
+      isLocal: isLocalNominatim,
+      userAgent
+    }),
     {
       capabilities: {
         id: 'photon',
@@ -462,7 +561,9 @@ export function createProviderRegistry(
   if (polygonsFile !== undefined) {
     let loadedPolygons: Promise<readonly NamedPolygonFeature[]> | undefined
     const getPolygons = () => {
-      loadedPolygons ??= loadPolygonFeatures(polygonsFile)
+      loadedPolygons ??= loadPolygonFeatures(polygonsFile, {
+        defaultCountryCode: trimNonEmpty(options.polygonsDefaultCountry)
+      })
       return loadedPolygons
     }
     providers.push({
@@ -668,124 +769,20 @@ export function createProviderRegistry(
 
   const locationIqApiKey = trimNonEmpty(options.locationIqApiKey)
   if (locationIqApiKey !== undefined) {
-    providers.push({
-      capabilities: {
+    providers.push(
+      makeLocationIqProvider({
         id: 'locationiq',
-        label: 'LocationIQ (zoom=10)',
-        kind: 'hosted',
-        deploymentScale: 'batch_capable',
-        configVersion: '2.0.0',
-        supportedTasks: FULL_GEOCODER_TASKS,
-        algorithmNote: 'Hosted Nominatim-compatible reverse endpoint.'
-      },
-      delayMs: LOCATIONIQ_DELAY_MS,
-      lookup: async (lat, lon) => {
-        const url = new URL('https://us1.locationiq.com/v1/reverse')
-        url.searchParams.set('key', locationIqApiKey)
-        url.searchParams.set('lat', String(lat))
-        url.searchParams.set('lon', String(lon))
-        url.searchParams.set('format', 'json')
-        url.searchParams.set('zoom', '10')
-        url.searchParams.set('accept-language', 'en')
-        url.searchParams.set('addressdetails', '1')
-        const started = performance.now()
-        const response = await fetch(url.toString(), {
-          headers: {
-            'User-Agent': userAgent,
-            Accept: 'application/json'
-          },
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-        })
-        const latencyMs = Math.round(performance.now() - started)
-        if (response.status === 404) {
-          const body: unknown = await response.json().catch(() => null)
-          if (
-            isRecord(body) &&
-            typeof body.error === 'string' &&
-            body.error.trim().toLowerCase() === 'unable to geocode'
-          ) {
-            return attachLatency(
-              normalizeOsmResponse(body, { latitude: lat, longitude: lon }),
-              latencyMs
-            )
-          }
-          throw new Error(`HTTP ${response.status} ${response.statusText}`.trim())
-        }
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status} ${response.statusText}`.trim())
-        }
-        return attachLatency(
-          normalizeOsmResponse(await response.json(), {
-            latitude: lat,
-            longitude: lon
-          }),
-          latencyMs
-        )
-      }
-    })
-  }
-
-  const hereApiKey = trimNonEmpty(options.hereApiKey)
-  if (hereApiKey !== undefined) {
-    providers.push({
-      capabilities: {
-        id: 'here',
-        label: 'HERE Revgeocode v1',
-        kind: 'hosted',
-        deploymentScale: 'batch_capable',
-        configVersion: '2.0.0',
-        supportedTasks: FULL_GEOCODER_TASKS,
-        algorithmNote: 'HERE Geocoding & Search v7 revgeocode endpoint.'
-      },
-      delayMs: PAID_API_DELAY_MS,
-      lookup: async (lat, lon) => {
-        const url = new URL('https://revgeocode.search.hereapi.com/v1/revgeocode')
-        url.searchParams.set('at', `${lat},${lon}`)
-        url.searchParams.set('lang', 'en-US')
-        url.searchParams.set('limit', '1')
-        url.searchParams.set('apiKey', hereApiKey)
-        const { body, latencyMs } = await fetchJsonTimed(url.toString(), {
-          'User-Agent': userAgent,
-          Accept: 'application/json'
-        })
-        return attachLatency(
-          normalizeHereResponse(body, { latitude: lat, longitude: lon }),
-          latencyMs
-        )
-      }
-    })
-  }
-
-  const openCageApiKey = trimNonEmpty(options.openCageApiKey)
-  if (openCageApiKey !== undefined) {
-    providers.push({
-      capabilities: {
-        id: 'opencage',
-        label: 'OpenCage Geocoder',
-        kind: 'hosted',
-        deploymentScale: 'batch_capable',
-        configVersion: '2.0.0',
-        supportedTasks: FULL_GEOCODER_TASKS,
-        algorithmNote: 'OpenCage reverse geocoding endpoint over open datasets.'
-      },
-      delayMs: PAID_API_DELAY_MS,
-      lookup: async (lat, lon) => {
-        const url = new URL('https://api.opencagedata.com/geocode/v1/json')
-        url.searchParams.set('q', `${lat}+${lon}`)
-        url.searchParams.set('language', 'en')
-        url.searchParams.set('no_annotations', '1')
-        url.searchParams.set('limit', '1')
-        url.searchParams.set('key', openCageApiKey)
-        const { body, latencyMs } = await fetchJsonTimed(url.toString(), {
-          'User-Agent': userAgent,
-          Accept: 'application/json'
-        })
-        return attachLatency(
-          normalizeOpenCageResponse(body, { latitude: lat, longitude: lon }),
-          latencyMs
-        )
-      }
-    })
+        zoom: 10,
+        apiKey: locationIqApiKey,
+        userAgent
+      }),
+      makeLocationIqProvider({
+        id: 'locationiq-address',
+        zoom: 18,
+        apiKey: locationIqApiKey,
+        userAgent
+      })
+    )
   }
 
   return providers

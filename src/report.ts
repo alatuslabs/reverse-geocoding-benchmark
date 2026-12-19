@@ -12,6 +12,7 @@ const TASK_LABELS: Readonly<Record<BenchmarkTask, string>> = {
   postal_code: 'Postal code',
   street: 'Street',
   address: 'Address',
+  address_recovery: 'Address recovery (perturbed points)',
   water_uninhabited: 'Water and uninhabited areas'
 }
 
@@ -54,6 +55,7 @@ function renderTerminalTable(
 }
 
 export function formatTerminalReport(report: EvaluationReport): string {
+  const showCi = report.suite.collection === 'representative'
   const lines: string[] = []
   lines.push(
     `Reverse Geocoding Benchmark | suite: ${report.suite.id}@${report.suite.version} (${report.suite.collection}, ${report.suite.geography})`
@@ -72,23 +74,25 @@ export function formatTerminalReport(report: EvaluationReport): string {
     lines.push('')
     lines.push(`Task: ${TASK_LABELS[task]} (${task})`)
 
-    const headers =
-      task === 'water_uninhabited'
-        ? ['Provider', 'Correct/Eval', 'Acc %', 'False+', 'Unavail', 'Malform', 'Unsup']
-        : [
-            'Provider',
-            'Correct/Eval',
-            'Acc %',
-            '95% CI',
-            'Wrong',
-            'Abstain',
-            'Unavail',
-            'Malform',
-            'Unsup'
-          ]
+    const isWater = task === 'water_uninhabited'
+    const isAddress = task === 'address' || task === 'address_recovery'
+    const headers = isWater
+      ? ['Provider', 'Correct/Eval', 'Acc %', 'False+', 'Unavail', 'Malform', 'Unsup']
+      : [
+          'Provider',
+          'Correct/Eval',
+          'Acc %',
+          ...(showCi ? ['95% CI'] : []),
+          'Wrong',
+          ...(isAddress ? ['WrongBldg', 'StOnly'] : []),
+          'Abstain',
+          'Unavail',
+          'Malform',
+          'Unsup'
+        ]
 
     const rows = taskSummaries.map((s) =>
-      task === 'water_uninhabited'
+      isWater
         ? [
             s.providerLabel,
             s.supported ? `${s.correct}/${s.evaluated}` : '-',
@@ -102,8 +106,11 @@ export function formatTerminalReport(report: EvaluationReport): string {
             s.providerLabel,
             s.supported ? `${s.correct}/${s.evaluated}` : '-',
             formatAccuracy(s),
-            formatCi(s),
+            ...(showCi ? [formatCi(s)] : []),
             String(s.incorrect),
+            ...(isAddress
+              ? [String(s.wrongBuildingCount), String(s.streetOnlyAbstentionCount)]
+              : []),
             String(s.abstention),
             String(s.unavailable),
             String(s.malformed),
@@ -114,6 +121,15 @@ export function formatTerminalReport(report: EvaluationReport): string {
     lines.push(...renderTerminalTable(headers, rows))
 
     for (const s of taskSummaries) {
+      if (s.byAdminLevel.length > 0) {
+        const levelText = s.byAdminLevel
+          .map(
+            (lvl) =>
+              `${lvl.level}: ${lvl.correct}/${lvl.evaluated} (${lvl.accuracyPct === null ? 'n/a' : `${lvl.accuracyPct.toFixed(1)}%`})`
+          )
+          .join(', ')
+        lines.push(`  Admin levels (${s.providerId}): ${levelText}`)
+      }
       if (s.byBoundaryDistance.length > 0) {
         lines.push(`  Boundary-distance breakdown (${s.providerId}):`)
         for (const bucket of s.byBoundaryDistance) {
@@ -149,7 +165,9 @@ export function formatTerminalReport(report: EvaluationReport): string {
         )
       }
       if (failures.length > 25) {
-        lines.push(`  ... and ${failures.length - 25} more (export GeoJSON/CSV for full list)`)
+        lines.push(
+          `  ... and ${failures.length - 25} more (export GeoJSON/CSV for full list)`
+        )
       }
     }
   }
@@ -158,15 +176,16 @@ export function formatTerminalReport(report: EvaluationReport): string {
 }
 
 export function formatMarkdownReport(report: EvaluationReport): string {
+  const showCi = report.suite.collection === 'representative'
   const lines: string[] = []
   lines.push(
     `## Evaluation: \`${report.suite.id}\` v${report.suite.version} (${report.suite.collection}, ${report.suite.geography})`
   )
   lines.push('')
+  lines.push(`- **Cases:** ${report.cases.length}`)
   lines.push(
-    `- **Cases:** ${report.cases.length}`
+    `- **Scoring profile:** \`${report.scoringProfile}\` (spec ${report.scoringSpecVersion})`
   )
-  lines.push(`- **Scoring profile:** \`${report.scoringProfile}\` (spec ${report.scoringSpecVersion})`)
   lines.push(`- **Cases SHA-256:** \`${report.suite.casesSha256.slice(0, 12)}\``)
   lines.push('')
   lines.push(
@@ -187,17 +206,27 @@ export function formatMarkdownReport(report: EvaluationReport): string {
       lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: |')
       for (const s of taskSummaries) {
         lines.push(
-          `| ${s.providerLabel} | ${s.supported ? `${s.correct}/${s.evaluated}` : '—'} | ${formatAccuracy(s)} | ${s.falsePositive} | ${s.unavailable} | ${s.malformed} | ${s.unsupported} |`
+          `| ${s.providerLabel} | ${s.supported ? `${s.correct}/${s.evaluated}` : '-'} | ${formatAccuracy(s)} | ${s.falsePositive} | ${s.unavailable} | ${s.malformed} | ${s.unsupported} |`
         )
       }
-    } else {
+    } else if (showCi) {
       lines.push(
         '| Provider | Correct / Evaluated | Accuracy | 95% Wilson CI | Incorrect | Abstention | Unavailable | Malformed | Unsupported |'
       )
       lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |')
       for (const s of taskSummaries) {
         lines.push(
-          `| ${s.providerLabel} | ${s.supported ? `${s.correct}/${s.evaluated}` : '—'} | ${formatAccuracy(s)} | ${formatCi(s)} | ${s.incorrect} | ${s.abstention} | ${s.unavailable} | ${s.malformed} | ${s.unsupported} |`
+          `| ${s.providerLabel} | ${s.supported ? `${s.correct}/${s.evaluated}` : '-'} | ${formatAccuracy(s)} | ${formatCi(s)} | ${s.incorrect} | ${s.abstention} | ${s.unavailable} | ${s.malformed} | ${s.unsupported} |`
+        )
+      }
+    } else {
+      lines.push(
+        '| Provider | Correct / Evaluated | Accuracy | Incorrect | Abstention | Unavailable | Malformed | Unsupported |'
+      )
+      lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |')
+      for (const s of taskSummaries) {
+        lines.push(
+          `| ${s.providerLabel} | ${s.supported ? `${s.correct}/${s.evaluated}` : '-'} | ${formatAccuracy(s)} | ${s.incorrect} | ${s.abstention} | ${s.unavailable} | ${s.malformed} | ${s.unsupported} |`
         )
       }
     }

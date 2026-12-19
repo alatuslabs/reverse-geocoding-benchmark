@@ -13,8 +13,8 @@ import {
   type ScoringProfile,
   SUITE_COLLECTIONS,
   type SuiteCollection,
-  type SuiteLegalOverride,
-  type SuiteManifest
+  type SuiteManifest,
+  type SuiteOverride
 } from './types.ts'
 
 const TASK_SET = new Set<string>(BENCHMARK_TASKS)
@@ -137,9 +137,26 @@ function parseV2CasesCsv(
     const locality = optionalColumn(row, headers, 'expected_locality')
     const admin1 = optionalColumn(row, headers, 'expected_admin1')
     const admin2 = optionalColumn(row, headers, 'expected_admin2')
+    const admin3 = optionalColumn(row, headers, 'expected_admin3')
     const postalCode = optionalColumn(row, headers, 'expected_postal_code')
     const street = optionalColumn(row, headers, 'expected_street')
     const houseNumber = optionalColumn(row, headers, 'expected_house_number')
+    const recoveryCountryCode = optionalColumn(
+      row,
+      headers,
+      'recovery_country'
+    )?.toUpperCase()
+    const recoveryMunicipality = optionalColumn(
+      row,
+      headers,
+      'recovery_municipality'
+    )
+    const recoveryStreet = optionalColumn(row, headers, 'recovery_street')
+    const recoveryHouseNumber = optionalColumn(
+      row,
+      headers,
+      'recovery_house_number'
+    )
     const waterRaw = optionalColumn(row, headers, 'is_water_or_uninhabited')
     const isWaterOrUninhabited =
       waterRaw === 'true' || waterRaw === '1'
@@ -168,10 +185,11 @@ function parseV2CasesCsv(
     }
 
     const adminHierarchy =
-      admin1 !== null || admin2 !== null
+      admin1 !== null || admin2 !== null || admin3 !== null
         ? {
             ...(admin1 !== null ? { admin1 } : {}),
-            ...(admin2 !== null ? { admin2 } : {})
+            ...(admin2 !== null ? { admin2 } : {}),
+            ...(admin3 !== null ? { admin3 } : {})
           }
         : undefined
 
@@ -204,6 +222,10 @@ function parseV2CasesCsv(
         ...(postalCode !== null ? { postalCode } : {}),
         ...(street !== null ? { street } : {}),
         ...(houseNumber !== null ? { houseNumber } : {}),
+        ...(recoveryCountryCode !== undefined ? { recoveryCountryCode } : {}),
+        ...(recoveryMunicipality !== null ? { recoveryMunicipality } : {}),
+        ...(recoveryStreet !== null ? { recoveryStreet } : {}),
+        ...(recoveryHouseNumber !== null ? { recoveryHouseNumber } : {}),
         ...(isWaterOrUninhabited !== undefined ? { isWaterOrUninhabited } : {})
       },
       ...(refSource !== null
@@ -233,13 +255,10 @@ export function applyScoringProfile(
   manifest: SuiteManifest,
   profile: ScoringProfile
 ): BenchmarkCase[] {
-  if (
-    profile !== 'strict-municipality' ||
-    manifest.legalOverrides === undefined
-  ) {
+  const overrides = manifest.profileOverrides?.[profile]
+  if (overrides === undefined) {
     return [...cases]
   }
-  const overrides = manifest.legalOverrides
   return cases.map((item) => {
     const override = overrides[item.id]
     if (override === undefined) return item
@@ -267,10 +286,36 @@ export function applyScoringProfile(
         : {}),
       notes:
         override.note !== undefined
-          ? `${item.notes} [strict-municipality: ${override.note}]`.trim()
+          ? `${item.notes} [${profile}: ${override.note}]`.trim()
           : item.notes
     }
   })
+}
+
+function parseOverridesMap(
+  raw: unknown
+): Record<string, SuiteOverride> | undefined {
+  if (!isRecord(raw)) return undefined
+  const out: Record<string, SuiteOverride> = {}
+  for (const [caseId, entry] of Object.entries(raw)) {
+    if (!isRecord(entry)) continue
+    out[caseId] = {
+      ...(typeof entry.municipality === 'string' || entry.municipality === null
+        ? { municipality: entry.municipality }
+        : {}),
+      ...(typeof entry.locality === 'string' || entry.locality === null
+        ? { locality: entry.locality }
+        : {}),
+      ...(typeof entry.countryCode === 'string' || entry.countryCode === null
+        ? { countryCode: entry.countryCode }
+        : {}),
+      ...(typeof entry.referenceSource === 'string'
+        ? { referenceSource: entry.referenceSource }
+        : {}),
+      ...(typeof entry.note === 'string' ? { note: entry.note } : {})
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined
 }
 
 function validateManifest(raw: unknown, manifestPath: string): SuiteManifest {
@@ -320,26 +365,20 @@ function validateManifest(raw: unknown, manifestPath: string): SuiteManifest {
     ? raw.caveats.filter((s): s is string => typeof s === 'string')
     : undefined
 
-  let legalOverrides: Record<string, SuiteLegalOverride> | undefined
-  if (isRecord(raw.legalOverrides)) {
-    legalOverrides = {}
-    for (const [caseId, entry] of Object.entries(raw.legalOverrides)) {
-      if (!isRecord(entry)) continue
-      legalOverrides[caseId] = {
-        ...(typeof entry.municipality === 'string' || entry.municipality === null
-          ? { municipality: entry.municipality }
-          : {}),
-        ...(typeof entry.locality === 'string' || entry.locality === null
-          ? { locality: entry.locality }
-          : {}),
-        ...(typeof entry.countryCode === 'string' || entry.countryCode === null
-          ? { countryCode: entry.countryCode }
-          : {}),
-        ...(typeof entry.referenceSource === 'string'
-          ? { referenceSource: entry.referenceSource }
-          : {}),
-        ...(typeof entry.note === 'string' ? { note: entry.note } : {})
+  let profileOverrides:
+    | Partial<Record<ScoringProfile, Record<string, SuiteOverride>>>
+    | undefined
+  if (isRecord(raw.profileOverrides)) {
+    const map: Partial<Record<ScoringProfile, Record<string, SuiteOverride>>> = {}
+    for (const [profileKey, groupRaw] of Object.entries(raw.profileOverrides)) {
+      if (!isScoringProfile(profileKey)) continue
+      const parsed = parseOverridesMap(groupRaw)
+      if (parsed !== undefined) {
+        map[profileKey] = parsed
       }
+    }
+    if (Object.keys(map).length > 0) {
+      profileOverrides = map
     }
   }
 
@@ -358,7 +397,7 @@ function validateManifest(raw: unknown, manifestPath: string): SuiteManifest {
       ? { supplementaryFile: raw.supplementaryFile }
       : {}),
     referenceSources,
-    ...(legalOverrides !== undefined ? { legalOverrides } : {}),
+    ...(profileOverrides !== undefined ? { profileOverrides } : {}),
     ...(caveats !== undefined ? { caveats } : {})
   }
 }

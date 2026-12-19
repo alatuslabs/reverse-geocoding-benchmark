@@ -1,4 +1,4 @@
-import { mkdir, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import type {
   BenchmarkCase,
@@ -36,10 +36,12 @@ export type FlatExportRow = {
   readonly expected_house_number: string | null
   readonly returned_house_number: string | null
   readonly address_outcome: string | null
+  readonly address_recovery_outcome: string | null
   readonly water_outcome: string | null
   readonly admin_hierarchy_outcome: string | null
   readonly returned_admin1: string | null
   readonly returned_admin2: string | null
+  readonly returned_admin3: string | null
   readonly returned_latitude: number | null
   readonly returned_longitude: number | null
   readonly displacement_m: number | null
@@ -55,9 +57,7 @@ export type FlatExportRow = {
   readonly note: string | null
 }
 
-function buildRowIndex(
-  report: EvaluationReport
-): {
+function buildRowIndex(report: EvaluationReport): {
   readonly rows: FlatExportRow[]
   readonly displacements: {
     readonly caseId: string
@@ -129,10 +129,12 @@ function buildRowIndex(
         collection: item.collection,
         scoring_profile: report.scoringProfile,
         response_status: response?.status ?? 'unavailable',
-        expected_country: item.expected.countryCode ?? null,
+        expected_country:
+          item.expected.countryCode ?? item.expected.recoveryCountryCode ?? null,
         returned_country: response?.countryCode ?? null,
         country_outcome: outcomeFor('country'),
-        expected_municipality: item.expected.municipality ?? null,
+        expected_municipality:
+          item.expected.municipality ?? item.expected.recoveryMunicipality ?? null,
         returned_municipality: response?.municipality ?? null,
         municipality_outcome: outcomeFor('municipality'),
         expected_locality: item.expected.locality ?? null,
@@ -141,16 +143,20 @@ function buildRowIndex(
         expected_postal_code: item.expected.postalCode ?? null,
         returned_postal_code: response?.postalCode ?? null,
         postal_code_outcome: outcomeFor('postal_code'),
-        expected_street: item.expected.street ?? null,
+        expected_street:
+          item.expected.street ?? item.expected.recoveryStreet ?? null,
         returned_street: response?.street ?? null,
         street_outcome: outcomeFor('street'),
-        expected_house_number: item.expected.houseNumber ?? null,
+        expected_house_number:
+          item.expected.houseNumber ?? item.expected.recoveryHouseNumber ?? null,
         returned_house_number: response?.houseNumber ?? null,
         address_outcome: outcomeFor('address'),
+        address_recovery_outcome: outcomeFor('address_recovery'),
         water_outcome: outcomeFor('water_uninhabited'),
         admin_hierarchy_outcome: outcomeFor('admin_hierarchy'),
         returned_admin1: response?.adminHierarchy?.admin1 ?? null,
         returned_admin2: response?.adminHierarchy?.admin2 ?? null,
+        returned_admin3: response?.adminHierarchy?.admin3 ?? null,
         returned_latitude: returnedCoord?.latitude ?? null,
         returned_longitude: returnedCoord?.longitude ?? null,
         displacement_m: displacementM,
@@ -287,10 +293,12 @@ const FLAT_EXPORT_HEADERS: readonly (keyof FlatExportRow)[] = [
   'expected_house_number',
   'returned_house_number',
   'address_outcome',
+  'address_recovery_outcome',
   'water_outcome',
   'admin_hierarchy_outcome',
   'returned_admin1',
   'returned_admin2',
+  'returned_admin3',
   'returned_latitude',
   'returned_longitude',
   'displacement_m',
@@ -373,8 +381,8 @@ const WGS84_WKT =
   'GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4326"]]'
 
 /**
- * Writes an OGC GeoPackage 1.3 (.gpkg) using Bun's built-in SQLite driver so
- * results and displacement vectors open directly in QGIS with zero npm deps.
+ * Writes an OGC GeoPackage 1.3 (.gpkg) atomically via a temporary sibling file
+ * so a failed write never destroys an existing GeoPackage.
  */
 export async function writeGeoPackageExport(
   outPath: string,
@@ -389,10 +397,10 @@ export async function writeGeoPackageExport(
   const { Database } = await import('bun:sqlite')
   const absPath = resolve(outPath)
   await mkdir(dirname(absPath), { recursive: true })
-  await unlink(absPath).catch(() => {})
+  const tmpPath = `${absPath}.tmp-${process.pid}-${Date.now()}`
 
   const { rows, displacements } = buildRowIndex(report)
-  const db = new Database(absPath)
+  const db = new Database(tmpPath)
 
   try {
     db.exec('PRAGMA application_id = 1196444487;') // 'GPKG'
@@ -437,9 +445,30 @@ export async function writeGeoPackageExport(
     const insertSrs = db.prepare(
       'INSERT INTO gpkg_spatial_ref_sys (srs_name, srs_id, organization, organization_coordsys_id, definition, description) VALUES (?, ?, ?, ?, ?, ?)'
     )
-    insertSrs.run('Undefined cartesian SRS', -1, 'NONE', -1, 'undefined', 'undefined cartesian coordinate reference system')
-    insertSrs.run('Undefined geographic SRS', 0, 'NONE', 0, 'undefined', 'undefined geographic coordinate reference system')
-    insertSrs.run('WGS 84 geodetic', 4326, 'EPSG', 4326, WGS84_WKT, 'longitude/latitude coordinates in decimal degrees on the WGS 84 spheroid')
+    insertSrs.run(
+      'Undefined cartesian SRS',
+      -1,
+      'NONE',
+      -1,
+      'undefined',
+      'undefined cartesian coordinate reference system'
+    )
+    insertSrs.run(
+      'Undefined geographic SRS',
+      0,
+      'NONE',
+      0,
+      'undefined',
+      'undefined geographic coordinate reference system'
+    )
+    insertSrs.run(
+      'WGS 84 geodetic',
+      4326,
+      'EPSG',
+      4326,
+      WGS84_WKT,
+      'longitude/latitude coordinates in decimal degrees on the WGS 84 spheroid'
+    )
 
     db.exec(`
       CREATE TABLE benchmark_results (
@@ -472,10 +501,12 @@ export async function writeGeoPackageExport(
         expected_house_number TEXT,
         returned_house_number TEXT,
         address_outcome TEXT,
+        address_recovery_outcome TEXT,
         water_outcome TEXT,
         admin_hierarchy_outcome TEXT,
         returned_admin1 TEXT,
         returned_admin2 TEXT,
+        returned_admin3 TEXT,
         returned_latitude REAL,
         returned_longitude REAL,
         displacement_m REAL,
@@ -502,8 +533,8 @@ export async function writeGeoPackageExport(
         expected_postal_code, returned_postal_code, postal_code_outcome,
         expected_street, returned_street, street_outcome,
         expected_house_number, returned_house_number, address_outcome,
-        water_outcome, admin_hierarchy_outcome,
-        returned_admin1, returned_admin2,
+        address_recovery_outcome, water_outcome, admin_hierarchy_outcome,
+        returned_admin1, returned_admin2, returned_admin3,
         returned_latitude, returned_longitude, displacement_m,
         boundary_distance_m, perturbation_distance_m, centroid_type,
         feature_type, provider_feature_id, latency_ms,
@@ -517,8 +548,8 @@ export async function writeGeoPackageExport(
         ?, ?, ?,
         ?, ?, ?,
         ?, ?, ?,
-        ?, ?,
-        ?, ?,
+        ?, ?, ?,
+        ?, ?, ?,
         ?, ?, ?,
         ?, ?, ?,
         ?, ?, ?,
@@ -567,10 +598,12 @@ export async function writeGeoPackageExport(
           row.expected_house_number,
           row.returned_house_number,
           row.address_outcome,
+          row.address_recovery_outcome,
           row.water_outcome,
           row.admin_hierarchy_outcome,
           row.returned_admin1,
           row.returned_admin2,
+          row.returned_admin3,
           row.returned_latitude,
           row.returned_longitude,
           row.displacement_m,
@@ -654,7 +687,16 @@ export async function writeGeoPackageExport(
         'INSERT INTO gpkg_geometry_columns (table_name, column_name, geometry_type_name, srs_id, z, m) VALUES (?, ?, ?, ?, 0, 0)'
       ).run('displacement_vectors', 'geom', 'LINESTRING', 4326)
     }
-  } finally {
+
     db.close()
+    await rename(tmpPath, absPath)
+  } catch (error) {
+    try {
+      db.close()
+    } catch {
+      // Ignore secondary close error
+    }
+    await unlink(tmpPath).catch(() => {})
+    throw error
   }
 }

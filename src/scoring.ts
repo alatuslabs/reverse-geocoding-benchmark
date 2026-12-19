@@ -1,4 +1,5 @@
 import {
+  type AdminLevelBreakdown,
   type BenchmarkCase,
   type BenchmarkTask,
   type CategoryBreakdown,
@@ -12,6 +13,7 @@ import {
   SCHEMA_VERSION,
   SCORING_SPEC_VERSION,
   type ScoringProfile,
+  type SuiteCollection,
   type TaskScoreEntry
 } from './types.ts'
 
@@ -52,7 +54,8 @@ const DISTANCE_BUCKETS: readonly {
   readonly minM: number
   readonly maxM: number | null
 }[] = [
-  { label: '0-10m', minM: 0, maxM: 10 },
+  { label: '0m', minM: 0, maxM: 0 },
+  { label: '1-10m', minM: 0, maxM: 10 },
   { label: '10-25m', minM: 10, maxM: 25 },
   { label: '25-50m', minM: 25, maxM: 50 },
   { label: '50-100m', minM: 50, maxM: 100 },
@@ -62,6 +65,7 @@ const DISTANCE_BUCKETS: readonly {
 ]
 
 const WILSON_Z_95 = 1.959963984540054
+const ADMIN_LEVEL_KEYS = ['admin1', 'admin2', 'admin3'] as const
 
 export function normalizePlaceName(value: string): string {
   return value
@@ -164,6 +168,13 @@ export function isCaseApplicableToTask(
         exp.houseNumber !== undefined &&
         exp.houseNumber !== null
       )
+    case 'address_recovery':
+      return (
+        exp.recoveryStreet !== undefined &&
+        exp.recoveryStreet !== null &&
+        exp.recoveryHouseNumber !== undefined &&
+        exp.recoveryHouseNumber !== null
+      )
     case 'water_uninhabited':
       return exp.isWaterOrUninhabited === true
   }
@@ -187,6 +198,181 @@ function hierarchyContainsName(
       candidate !== null &&
       citiesMatch(expected, candidate)
   )
+}
+
+function hasAnyGeographicField(response: NormalizedResponse): boolean {
+  const admin = response.adminHierarchy
+  const hasAdmin =
+    admin !== undefined &&
+    Boolean(
+      admin.admin1 ||
+        admin.admin2 ||
+        admin.admin3 ||
+        admin.admin4 ||
+        admin.sublocality
+    )
+  return (
+    response.countryCode !== null ||
+    response.municipality !== null ||
+    response.locality !== null ||
+    Boolean(response.postalCode) ||
+    Boolean(response.street) ||
+    Boolean(response.houseNumber) ||
+    Boolean(response.formattedAddress) ||
+    hasAdmin
+  )
+}
+
+function describeReturnedGeo(response: NormalizedResponse): string {
+  const parts = [
+    response.houseNumber && response.street
+      ? `${response.houseNumber} ${response.street}`
+      : response.street,
+    response.municipality ?? response.locality,
+    response.postalCode,
+    response.countryCode
+  ].filter(Boolean)
+  if (parts.length > 0) return parts.join(', ')
+  if (response.formattedAddress) return response.formattedAddress
+  if (response.adminHierarchy?.admin1) return response.adminHierarchy.admin1
+  return 'non-empty'
+}
+
+function checkJurisdiction(
+  expectedCountry: string | null | undefined,
+  expectedMunicipality: string | null | undefined,
+  response: NormalizedResponse
+): string | null {
+  const expCountry = expectedCountry?.toUpperCase() ?? null
+  const actCountry = response.countryCode?.toUpperCase() ?? null
+  if (expCountry !== null && actCountry !== null && actCountry !== expCountry) {
+    return `Wrong country: expected ${expCountry}, got ${actCountry}`
+  }
+  const expMuni = expectedMunicipality ?? null
+  const actMuni = response.municipality ?? response.locality
+  if (expMuni !== null && actMuni !== null && !citiesMatch(expMuni, actMuni)) {
+    return `Wrong municipality: expected ${expMuni}, got ${actMuni}`
+  }
+  return null
+}
+
+function scoreAddressMatch(options: {
+  readonly caseId: string
+  readonly task: 'address' | 'address_recovery'
+  readonly expectedHouse: string
+  readonly expectedStreet: string
+  readonly expectedMunicipality?: string | null
+  readonly expectedCountry?: string | null
+  readonly response: NormalizedResponse
+}): TaskScoreEntry {
+  const {
+    caseId,
+    task,
+    expectedHouse,
+    expectedStreet,
+    expectedMunicipality,
+    expectedCountry,
+    response
+  } = options
+  const expectedLabel = `${expectedHouse} ${expectedStreet}`.trim()
+  const actualStreet = response.street ?? null
+  const actualHouse = response.houseNumber ?? null
+  const displacement =
+    response.displacementM !== undefined
+      ? { displacementM: response.displacementM }
+      : {}
+
+  if (actualStreet === null && actualHouse === null) {
+    return {
+      caseId,
+      task,
+      outcome: 'abstention',
+      expectedValue: expectedLabel,
+      actualValue: null,
+      reason: `Missing address: expected ${expectedLabel}`
+    }
+  }
+
+  const actualLabel = [actualHouse, actualStreet].filter(Boolean).join(' ')
+  const jurisdictionError = checkJurisdiction(
+    expectedCountry,
+    expectedMunicipality,
+    response
+  )
+  if (jurisdictionError !== null) {
+    return {
+      caseId,
+      task,
+      outcome: 'incorrect',
+      expectedValue: expectedLabel,
+      actualValue: describeReturnedGeo(response),
+      reason: jurisdictionError,
+      streetMatched: false,
+      wrongBuilding: false,
+      ...displacement
+    }
+  }
+
+  const streetMatched =
+    actualStreet !== null &&
+    normalizeStreetName(expectedStreet) === normalizeStreetName(actualStreet)
+  const houseMatched =
+    actualHouse !== null &&
+    normalizeHouseNumber(expectedHouse) === normalizeHouseNumber(actualHouse)
+
+  if (streetMatched && houseMatched) {
+    return {
+      caseId,
+      task,
+      outcome: 'correct',
+      expectedValue: expectedLabel,
+      actualValue: actualLabel,
+      reason: null,
+      streetMatched: true,
+      wrongBuilding: false,
+      ...displacement
+    }
+  }
+
+  if (streetMatched && actualHouse === null) {
+    return {
+      caseId,
+      task,
+      outcome: 'abstention',
+      expectedValue: expectedLabel,
+      actualValue: actualLabel,
+      reason: `Street matched (${expectedStreet}), but house number was omitted`,
+      streetMatched: true,
+      wrongBuilding: false,
+      ...displacement
+    }
+  }
+
+  if (streetMatched && !houseMatched) {
+    return {
+      caseId,
+      task,
+      outcome: 'incorrect',
+      expectedValue: expectedLabel,
+      actualValue: actualLabel,
+      reason: `Correct street (${expectedStreet}), wrong building: expected ${expectedHouse}, got ${actualHouse}`,
+      streetMatched: true,
+      wrongBuilding: true,
+      ...displacement
+    }
+  }
+
+  return {
+    caseId,
+    task,
+    outcome: 'incorrect',
+    expectedValue: expectedLabel,
+    actualValue: actualLabel,
+    reason: `Expected address ${expectedLabel}, got ${actualLabel}`,
+    streetMatched: false,
+    wrongBuilding: false,
+    ...displacement
+  }
 }
 
 export function scoreCaseForTask(
@@ -236,12 +422,7 @@ export function scoreCaseForTask(
 
   switch (task) {
     case 'water_uninhabited': {
-      const actualCity = response.municipality ?? response.locality
-      const actualCountry = response.countryCode
-      if (
-        response.status === 'empty' ||
-        (actualCity === null && actualCountry === null)
-      ) {
+      if (response.status === 'empty' && !hasAnyGeographicField(response)) {
         return {
           caseId: item.id,
           task,
@@ -251,17 +432,14 @@ export function scoreCaseForTask(
           reason: null
         }
       }
-      const actualStr =
-        actualCity !== null && actualCountry !== null
-          ? `${actualCity} (${actualCountry})`
-          : (actualCity ?? actualCountry)
+      const actualStr = describeReturnedGeo(response)
       return {
         caseId: item.id,
         task,
         outcome: 'false_positive',
         expectedValue: null,
         actualValue: actualStr,
-        reason: `Expected empty open-water/uninhabited result, got ${actualStr ?? 'non-empty'}`,
+        reason: `Expected validated empty open-water/uninhabited result, got ${actualStr}`,
         ...displacement
       }
     }
@@ -414,7 +592,7 @@ export function scoreCaseForTask(
     }
 
     case 'admin_hierarchy': {
-      const expectedLevels: Array<[string, string]> = []
+      const expectedLevels: Array<['admin1' | 'admin2' | 'admin3', string]> = []
       if (exp.adminHierarchy?.admin1) {
         expectedLevels.push(['admin1', exp.adminHierarchy.admin1])
       }
@@ -425,7 +603,7 @@ export function scoreCaseForTask(
         expectedLevels.push(['admin3', exp.adminHierarchy.admin3])
       }
 
-      const actualMap: Record<string, string | null | undefined> = {
+      const actualMap: Record<'admin1' | 'admin2' | 'admin3', string | null | undefined> = {
         admin1: response.adminHierarchy?.admin1,
         admin2: response.adminHierarchy?.admin2,
         admin3: response.adminHierarchy?.admin3
@@ -449,13 +627,15 @@ export function scoreCaseForTask(
       }
 
       const mismatches: string[] = []
+      const levelResults: Partial<Record<'admin1' | 'admin2' | 'admin3', boolean>> = {}
       for (const [level, expectedVal] of expectedLevels) {
         const actualVal = actualMap[level]
-        if (
-          actualVal === undefined ||
-          actualVal === null ||
-          !citiesMatch(expectedVal, actualVal)
-        ) {
+        const ok =
+          actualVal !== undefined &&
+          actualVal !== null &&
+          citiesMatch(expectedVal, actualVal)
+        levelResults[level] = ok
+        if (!ok) {
           mismatches.push(
             `${level}: expected ${expectedVal}, got ${actualVal ?? 'null'}`
           )
@@ -469,6 +649,7 @@ export function scoreCaseForTask(
         expectedValue: expectedPairs.join(', '),
         actualValue: actualPairs.join(', '),
         reason: mismatches.length === 0 ? null : mismatches.join('; '),
+        levelResults: levelResults as Record<'admin1' | 'admin2' | 'admin3', boolean>,
         ...displacement
       }
     }
@@ -484,6 +665,18 @@ export function scoreCaseForTask(
           expectedValue: expected,
           actualValue: null,
           reason: `Missing postal code: expected ${expected ?? 'null'}`
+        }
+      }
+      const jurisdictionError = checkJurisdiction(exp.countryCode, null, response)
+      if (jurisdictionError !== null) {
+        return {
+          caseId: item.id,
+          task,
+          outcome: 'incorrect',
+          expectedValue: expected,
+          actualValue: `${actual} (${response.countryCode ?? 'null'})`,
+          reason: jurisdictionError,
+          ...displacement
         }
       }
       const matched =
@@ -515,6 +708,23 @@ export function scoreCaseForTask(
           reason: `Missing street: expected ${expected ?? 'null'}`
         }
       }
+      const jurisdictionError = checkJurisdiction(
+        exp.countryCode,
+        exp.municipality,
+        response
+      )
+      if (jurisdictionError !== null) {
+        return {
+          caseId: item.id,
+          task,
+          outcome: 'incorrect',
+          expectedValue: expected,
+          actualValue: describeReturnedGeo(response),
+          reason: jurisdictionError,
+          streetMatched: false,
+          ...displacement
+        }
+      }
       const matched =
         expected !== null &&
         normalizeStreetName(expected) === normalizeStreetName(actual)
@@ -532,69 +742,27 @@ export function scoreCaseForTask(
       }
     }
 
-    case 'address': {
-      const expectedStreet = exp.street ?? ''
-      const expectedHouse = exp.houseNumber ?? ''
-      const expectedLabel = `${expectedHouse} ${expectedStreet}`.trim()
-      const actualStreet = response.street ?? null
-      const actualHouse = response.houseNumber ?? null
-
-      if (actualStreet === null && actualHouse === null) {
-        return {
-          caseId: item.id,
-          task,
-          outcome: 'abstention',
-          expectedValue: expectedLabel,
-          actualValue: null,
-          reason: `Missing address: expected ${expectedLabel}`
-        }
-      }
-
-      const actualLabel = [actualHouse, actualStreet].filter(Boolean).join(' ')
-      const streetMatched =
-        actualStreet !== null &&
-        normalizeStreetName(expectedStreet) === normalizeStreetName(actualStreet)
-      const houseMatched =
-        actualHouse !== null &&
-        normalizeHouseNumber(expectedHouse) === normalizeHouseNumber(actualHouse)
-
-      if (streetMatched && houseMatched) {
-        return {
-          caseId: item.id,
-          task,
-          outcome: 'correct',
-          expectedValue: expectedLabel,
-          actualValue: actualLabel,
-          reason: null,
-          streetMatched: true,
-          ...displacement
-        }
-      }
-
-      if (streetMatched && !houseMatched) {
-        return {
-          caseId: item.id,
-          task,
-          outcome: 'incorrect',
-          expectedValue: expectedLabel,
-          actualValue: actualLabel,
-          reason: `Correct street (${expectedStreet}), wrong building: expected ${expectedHouse}, got ${actualHouse ?? 'null'}`,
-          streetMatched: true,
-          ...displacement
-        }
-      }
-
-      return {
+    case 'address':
+      return scoreAddressMatch({
         caseId: item.id,
-        task,
-        outcome: 'incorrect',
-        expectedValue: expectedLabel,
-        actualValue: actualLabel,
-        reason: `Expected address ${expectedLabel}, got ${actualLabel}`,
-        streetMatched: false,
-        ...displacement
-      }
-    }
+        task: 'address',
+        expectedHouse: exp.houseNumber ?? '',
+        expectedStreet: exp.street ?? '',
+        expectedMunicipality: exp.municipality,
+        expectedCountry: exp.countryCode,
+        response
+      })
+
+    case 'address_recovery':
+      return scoreAddressMatch({
+        caseId: item.id,
+        task: 'address_recovery',
+        expectedHouse: exp.recoveryHouseNumber ?? '',
+        expectedStreet: exp.recoveryStreet ?? '',
+        expectedMunicipality: exp.recoveryMunicipality,
+        expectedCountry: exp.recoveryCountryCode,
+        response
+      })
   }
 }
 
@@ -624,6 +792,12 @@ function expectedDisplayValue(
       return exp.street ?? null
     case 'address':
       return [exp.houseNumber, exp.street].filter(Boolean).join(' ') || null
+    case 'address_recovery':
+      return (
+        [exp.recoveryHouseNumber, exp.recoveryStreet]
+          .filter(Boolean)
+          .join(' ') || null
+      )
     case 'water_uninhabited':
       return null
   }
@@ -653,7 +827,8 @@ function buildDistanceBuckets(
 
   for (const spec of DISTANCE_BUCKETS) {
     const subset = items.filter(({ distanceM }) => {
-      const aboveMin = spec.minM === 0 ? distanceM >= 0 : distanceM > spec.minM
+      if (spec.minM === 0 && spec.maxM === 0) return distanceM === 0
+      const aboveMin = distanceM > spec.minM
       const belowMax = spec.maxM === null ? true : distanceM <= spec.maxM
       return aboveMin && belowMax
     })
@@ -673,9 +848,7 @@ function buildDistanceBuckets(
       }
       if (entry.outcome === 'correct') correct++
       if (entry.outcome === 'abstention') abstention++
-      if (entry.outcome === 'incorrect' && entry.streetMatched === true) {
-        wrongBuilding++
-      }
+      if (entry.wrongBuilding === true) wrongBuilding++
     }
     buckets.push({
       bucketLabel: spec.label,
@@ -693,10 +866,50 @@ function buildDistanceBuckets(
   return buckets
 }
 
+function buildAdminLevelBreakdowns(
+  applicableCases: readonly BenchmarkCase[],
+  entries: readonly TaskScoreEntry[]
+): AdminLevelBreakdown[] {
+  const entryById = new Map(entries.map((e) => [e.caseId, e]))
+  const breakdowns: AdminLevelBreakdown[] = []
+
+  for (const level of ADMIN_LEVEL_KEYS) {
+    let evaluated = 0
+    let correct = 0
+    for (const item of applicableCases) {
+      if (!item.expected.adminHierarchy?.[level]) continue
+      const entry = entryById.get(item.id)
+      if (entry === undefined) continue
+      if (
+        entry.outcome === 'unsupported' ||
+        entry.outcome === 'unavailable' ||
+        entry.outcome === 'malformed'
+      ) {
+        continue
+      }
+      evaluated++
+      if (entry.levelResults?.[level] === true) {
+        correct++
+      }
+    }
+    if (evaluated > 0) {
+      breakdowns.push({
+        level,
+        evaluated,
+        correct,
+        accuracyPct: Math.round((correct / evaluated) * 1000) / 10
+      })
+    }
+  }
+
+  return breakdowns
+}
+
 export function summarizeProviderForTask(
   run: ProviderRunArchive,
   cases: readonly BenchmarkCase[],
-  task: BenchmarkTask
+  task: BenchmarkTask,
+  collection: SuiteCollection = 'adversarial'
 ): ProviderTaskSummary {
   const supported = run.provider.supportedTasks.includes(task)
   const applicableCases = cases.filter((item) => isCaseApplicableToTask(item, task))
@@ -727,6 +940,7 @@ export function summarizeProviderForTask(
   let malformed = 0
   let crossBorderErrors = 0
   let wrongBuildingCount = 0
+  let streetOnlyAbstentionCount = 0
   let hierarchyMismatchCount = 0
   const displacements: number[] = []
 
@@ -738,13 +952,17 @@ export function summarizeProviderForTask(
       case 'incorrect':
         incorrect++
         if (task === 'country') crossBorderErrors++
-        if (task === 'address' && entry.streetMatched === true) {
-          wrongBuildingCount++
-        }
+        if (entry.wrongBuilding === true) wrongBuildingCount++
         if (entry.hierarchyMismatch === true) hierarchyMismatchCount++
         break
       case 'abstention':
         abstention++
+        if (
+          (task === 'address' || task === 'address_recovery') &&
+          entry.streetMatched === true
+        ) {
+          streetOnlyAbstentionCount++
+        }
         break
       case 'false_positive':
         falsePositive++
@@ -824,12 +1042,20 @@ export function summarizeProviderForTask(
     unavailable,
     malformed,
     accuracyPct,
-    wilsonCi95: wilsonInterval95(correct, evaluated),
+    wilsonCi95:
+      collection === 'representative'
+        ? wilsonInterval95(correct, evaluated)
+        : null,
     crossBorderErrors,
     wrongBuildingCount,
+    streetOnlyAbstentionCount,
     hierarchyMismatchCount,
     medianDisplacementM: median(displacements),
     byCategory,
+    byAdminLevel:
+      task === 'admin_hierarchy'
+        ? buildAdminLevelBreakdowns(applicableCases, entries)
+        : [],
     byBoundaryDistance: buildDistanceBuckets(boundaryItems),
     byPerturbationDistance: buildDistanceBuckets(perturbationItems),
     entries
@@ -849,7 +1075,9 @@ export function evaluateRunArchive(
   const summaries: ProviderTaskSummary[] = []
   for (const task of activeTasks) {
     for (const run of archive.providerRuns) {
-      summaries.push(summarizeProviderForTask(run, cases, task))
+      summaries.push(
+        summarizeProviderForTask(run, cases, task, archive.suite.collection)
+      )
     }
   }
 

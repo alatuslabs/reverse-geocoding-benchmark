@@ -9,6 +9,7 @@ export const BENCHMARK_TASKS = [
   'postal_code',
   'street',
   'address',
+  'address_recovery',
   'water_uninhabited'
 ] as const
 
@@ -54,8 +55,9 @@ export const CENTROID_TYPES = [
 export type CentroidType = (typeof CENTROID_TYPES)[number]
 
 export const SCORING_PROFILES = [
-  'strict-municipality',
-  'historical-2026-12'
+  'authoritative',
+  'historical-2026-12',
+  'tokyo-ward-sensitivity'
 ] as const
 
 export type ScoringProfile = (typeof SCORING_PROFILES)[number]
@@ -99,6 +101,10 @@ export type CaseExpectations = {
   readonly postalCode?: string | null
   readonly street?: string | null
   readonly houseNumber?: string | null
+  readonly recoveryCountryCode?: string | null
+  readonly recoveryMunicipality?: string | null
+  readonly recoveryStreet?: string | null
+  readonly recoveryHouseNumber?: string | null
   readonly isWaterOrUninhabited?: boolean
 }
 
@@ -118,7 +124,7 @@ export type BenchmarkCase = {
   readonly notes: string
 }
 
-export type SuiteLegalOverride = {
+export type SuiteOverride = {
   readonly municipality?: string | null
   readonly locality?: string | null
   readonly countryCode?: string | null
@@ -139,7 +145,9 @@ export type SuiteManifest = {
   readonly casesFormat: 'v2-csv' | 'historical-csv'
   readonly supplementaryFile?: string
   readonly referenceSources: readonly string[]
-  readonly legalOverrides?: Readonly<Record<string, SuiteLegalOverride>>
+  readonly profileOverrides?: Readonly<
+    Partial<Record<ScoringProfile, Readonly<Record<string, SuiteOverride>>>>
+  >
   readonly caveats?: readonly string[]
 }
 
@@ -200,6 +208,9 @@ export type ProviderRunArchive = {
 export type RunArchive = {
   readonly schemaVersion: string
   readonly generatedAt: string
+  readonly scoringProfile: ScoringProfile
+  readonly scoringSpecVersion: string
+  readonly evaluatedTasks: readonly BenchmarkTask[]
   readonly suite: {
     readonly id: string
     readonly version: string
@@ -221,7 +232,9 @@ export type TaskScoreEntry = {
   readonly reason: string | null
   readonly displacementM?: number
   readonly streetMatched?: boolean
+  readonly wrongBuilding?: boolean
   readonly hierarchyMismatch?: boolean
+  readonly levelResults?: Readonly<Record<'admin1' | 'admin2' | 'admin3', boolean>>
 }
 
 export type ConfidenceInterval = {
@@ -239,6 +252,13 @@ export type CategoryBreakdown = {
   readonly falsePositive: number
   readonly unavailable: number
   readonly malformed: number
+  readonly accuracyPct: number | null
+}
+
+export type AdminLevelBreakdown = {
+  readonly level: 'admin1' | 'admin2' | 'admin3'
+  readonly evaluated: number
+  readonly correct: number
   readonly accuracyPct: number | null
 }
 
@@ -269,12 +289,15 @@ export type ProviderTaskSummary = {
   readonly unavailable: number
   readonly malformed: number
   readonly accuracyPct: number | null
+  /** Computed only for representative suites with a documented sampling design. */
   readonly wilsonCi95: ConfidenceInterval | null
   readonly crossBorderErrors: number
   readonly wrongBuildingCount: number
+  readonly streetOnlyAbstentionCount: number
   readonly hierarchyMismatchCount: number
   readonly medianDisplacementM: number | null
   readonly byCategory: readonly CategoryBreakdown[]
+  readonly byAdminLevel: readonly AdminLevelBreakdown[]
   readonly byBoundaryDistance: readonly DistanceBucketBreakdown[]
   readonly byPerturbationDistance: readonly DistanceBucketBreakdown[]
   readonly entries: readonly TaskScoreEntry[]

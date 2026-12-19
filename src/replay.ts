@@ -2,7 +2,12 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { normalizeRawByProviderId } from './normalize.ts'
 import { evaluateRunArchive } from './scoring.ts'
-import { applyScoringProfile, resolveSuite, sha256Hex } from './suites.ts'
+import {
+  applyScoringProfile,
+  isScoringProfile,
+  resolveSuite,
+  sha256Hex
+} from './suites.ts'
 import {
   BENCHMARK_TASKS,
   type BenchmarkCase,
@@ -17,6 +22,7 @@ import {
   type ResponseStatus,
   type RunArchive,
   SCHEMA_VERSION,
+  SCORING_SPEC_VERSION,
   type ScoringProfile
 } from './types.ts'
 
@@ -61,17 +67,41 @@ const LEGACY_PROVIDER_TASKS: Readonly<Record<string, readonly BenchmarkTask[]>> 
   'cities500-pop15k': ['country', 'municipality', 'locality', 'water_uninhabited'],
   '15k-no-pplx': ['country', 'municipality', 'locality', 'water_uninhabited'],
   onde: ['country', 'municipality', 'locality', 'water_uninhabited'],
-  bigdatacloud: ['country', 'admin_hierarchy', 'municipality', 'locality', 'postal_code', 'water_uninhabited'],
-  nominatim: ['country', 'admin_hierarchy', 'municipality', 'locality', 'postal_code', 'street', 'address', 'water_uninhabited'],
-  photon: ['country', 'admin_hierarchy', 'municipality', 'locality', 'postal_code', 'street', 'address', 'water_uninhabited']
+  bigdatacloud: [
+    'country',
+    'admin_hierarchy',
+    'municipality',
+    'locality',
+    'postal_code',
+    'water_uninhabited'
+  ],
+  nominatim: [
+    'country',
+    'admin_hierarchy',
+    'municipality',
+    'locality',
+    'postal_code',
+    'water_uninhabited'
+  ],
+  photon: [
+    'country',
+    'admin_hierarchy',
+    'municipality',
+    'locality',
+    'postal_code',
+    'street',
+    'address',
+    'address_recovery',
+    'water_uninhabited'
+  ]
 }
 
 function convertLegacyV1Snapshot(raw: Record<string, unknown>): {
   readonly archive: RunArchive
   readonly embeddedCases: BenchmarkCase[]
+  readonly isLegacy: true
 } {
-  const generatedAt =
-    asString(raw.generatedAt) ?? new Date(0).toISOString()
+  const generatedAt = asString(raw.generatedAt) ?? new Date(0).toISOString()
   const providersRaw = Array.isArray(raw.providers) ? raw.providers : []
   const caseMap = new Map<string, BenchmarkCase>()
   const providerRuns: ProviderRunArchive[] = []
@@ -115,7 +145,8 @@ function convertLegacyV1Snapshot(raw: Record<string, unknown>): {
       if (!caseMap.has(caseId)) {
         const category = asString(coordRaw.category) ?? 'general'
         const expectedCity = asString(coordRaw.expectedCity)
-        const expectedCountry = asString(coordRaw.expectedCountry)?.toUpperCase() ?? null
+        const expectedCountry =
+          asString(coordRaw.expectedCountry)?.toUpperCase() ?? null
         const isWater = category === 'open_water'
         caseMap.set(caseId, {
           id: caseId,
@@ -184,9 +215,18 @@ function convertLegacyV1Snapshot(raw: Record<string, unknown>): {
   }
 
   const embeddedCases = [...caseMap.values()]
+  const legacyTasks: readonly BenchmarkTask[] = [
+    'country',
+    'municipality',
+    'locality',
+    'water_uninhabited'
+  ]
   const archive: RunArchive = {
     schemaVersion: '1.0.0-legacy',
     generatedAt,
+    scoringProfile: 'historical-2026-12',
+    scoringSpecVersion: '1.0.0-legacy',
+    evaluatedTasks: legacyTasks,
     suite: {
       id: 'historical-2026-12',
       version: '1.0.0',
@@ -194,12 +234,12 @@ function convertLegacyV1Snapshot(raw: Record<string, unknown>): {
       geography: 'global-selected',
       casesSha256: sha256Hex(JSON.stringify(embeddedCases)),
       caseCount: embeddedCases.length,
-      tasks: ['country', 'municipality', 'locality', 'water_uninhabited']
+      tasks: legacyTasks
     },
     providerRuns
   }
 
-  return { archive, embeddedCases }
+  return { archive, embeddedCases, isLegacy: true }
 }
 
 function isV2RunArchive(raw: Record<string, unknown>): boolean {
@@ -211,10 +251,16 @@ function isV2RunArchive(raw: Record<string, unknown>): boolean {
   )
 }
 
-function parseV2ProviderRuns(rawRuns: readonly unknown[]): ProviderRunArchive[] {
+function parseV2ProviderRuns(
+  rawRuns: readonly unknown[]
+): ProviderRunArchive[] {
   const runs: ProviderRunArchive[] = []
   for (const item of rawRuns) {
-    if (!isRecord(item) || !isRecord(item.provider) || !Array.isArray(item.records)) {
+    if (
+      !isRecord(item) ||
+      !isRecord(item.provider) ||
+      !Array.isArray(item.records)
+    ) {
       continue
     }
     const prov = item.provider
@@ -248,8 +294,10 @@ function parseV2ProviderRuns(rawRuns: readonly unknown[]): ProviderRunArchive[] 
       const coordRaw = isRecord(r.returnedCoordinate)
         ? r.returnedCoordinate
         : undefined
-      const retLat = coordRaw !== undefined ? asNumber(coordRaw.latitude) : undefined
-      const retLon = coordRaw !== undefined ? asNumber(coordRaw.longitude) : undefined
+      const retLat =
+        coordRaw !== undefined ? asNumber(coordRaw.latitude) : undefined
+      const retLon =
+        coordRaw !== undefined ? asNumber(coordRaw.longitude) : undefined
 
       const response: NormalizedResponse = {
         status,
@@ -299,8 +347,12 @@ function parseV2ProviderRuns(rawRuns: readonly unknown[]): ProviderRunArchive[] 
         ...(asString(r.providerFeatureId) !== null
           ? { providerFeatureId: asString(r.providerFeatureId) ?? undefined }
           : {}),
-        ...(asString(r.note) !== null ? { note: asString(r.note) ?? undefined } : {}),
-        ...(asString(r.error) !== null ? { error: asString(r.error) ?? undefined } : {}),
+        ...(asString(r.note) !== null
+          ? { note: asString(r.note) ?? undefined }
+          : {}),
+        ...(asString(r.error) !== null
+          ? { error: asString(r.error) ?? undefined }
+          : {}),
         ...(asNumber(r.latencyMs) !== undefined
           ? { latencyMs: asNumber(r.latencyMs) }
           : {}),
@@ -309,16 +361,30 @@ function parseV2ProviderRuns(rawRuns: readonly unknown[]): ProviderRunArchive[] 
       records.push({ caseId, response })
     }
 
-    runs.push({ provider: capabilities, records })
+    const datasetMeta: Record<string, string | number> | undefined = isRecord(
+      item.datasetMeta
+    )
+      ? Object.fromEntries(
+          Object.entries(item.datasetMeta).filter(
+            (entry): entry is [string, string | number] =>
+              typeof entry[1] === 'string' || typeof entry[1] === 'number'
+          )
+        )
+      : undefined
+
+    runs.push({
+      provider: capabilities,
+      ...(datasetMeta !== undefined ? { datasetMeta } : {}),
+      records
+    })
   }
   return runs
 }
 
-export async function loadRunArchive(
-  archivePath: string
-): Promise<{
+export async function loadRunArchive(archivePath: string): Promise<{
   readonly archive: RunArchive
   readonly embeddedCases?: readonly BenchmarkCase[]
+  readonly isLegacy: boolean
 }> {
   const absPath = resolve(archivePath)
   const raw: unknown = JSON.parse(await readFile(absPath, 'utf8'))
@@ -335,9 +401,26 @@ export async function loadRunArchive(
     if (!Array.isArray(providerRunsRaw)) {
       throw new Error(`Missing providerRuns array in ${absPath}`)
     }
+    const suiteTasks = Array.isArray(suiteRaw.tasks)
+      ? suiteRaw.tasks.filter(isBenchmarkTask)
+      : (['country', 'municipality', 'locality', 'water_uninhabited'] as const)
+    const evaluatedTasks = Array.isArray(raw.evaluatedTasks)
+      ? raw.evaluatedTasks.filter(isBenchmarkTask)
+      : suiteTasks
+    const profileRaw = asString(raw.scoringProfile)
+    if (profileRaw === null || !isScoringProfile(profileRaw)) {
+      throw new Error(
+        `Archive ${absPath} is missing a valid scoringProfile (got "${String(raw.scoringProfile)}")`
+      )
+    }
+
     const archive: RunArchive = {
       schemaVersion: String(raw.schemaVersion),
       generatedAt: asString(raw.generatedAt) ?? new Date(0).toISOString(),
+      scoringProfile: profileRaw,
+      scoringSpecVersion:
+        asString(raw.scoringSpecVersion) ?? SCORING_SPEC_VERSION,
+      evaluatedTasks,
       suite: {
         id: asString(suiteRaw.id) ?? 'unknown',
         version: asString(suiteRaw.version) ?? '1.0.0',
@@ -349,13 +432,11 @@ export async function loadRunArchive(
         geography: asString(suiteRaw.geography) ?? 'unknown',
         casesSha256: asString(suiteRaw.casesSha256) ?? '',
         caseCount: asNumber(suiteRaw.caseCount) ?? 0,
-        tasks: Array.isArray(suiteRaw.tasks)
-          ? suiteRaw.tasks.filter(isBenchmarkTask)
-          : ['country', 'municipality', 'locality', 'water_uninhabited']
+        tasks: suiteTasks
       },
       providerRuns: parseV2ProviderRuns(providerRunsRaw)
     }
-    return { archive }
+    return { archive, isLegacy: false }
   }
 
   if (Array.isArray(raw.providers)) {
@@ -374,32 +455,66 @@ export async function replayArchive(options: {
   readonly scoringProfile?: ScoringProfile
   readonly tasks?: readonly BenchmarkTask[]
   readonly renormalizeRaw?: boolean
+  readonly allowSuiteMismatch?: boolean
 }): Promise<EvaluationReport> {
-  const { archive, embeddedCases } = await loadRunArchive(options.archivePath)
+  const { archive, embeddedCases, isLegacy } = await loadRunArchive(
+    options.archivePath
+  )
 
   const suiteRef = options.suiteRef ?? archive.suite.id
-  let cases: readonly BenchmarkCase[]
-  let effectiveProfile: ScoringProfile =
-    options.scoringProfile ?? 'strict-municipality'
-  let suiteTasks: readonly BenchmarkTask[] = archive.suite.tasks
+  const effectiveProfile: ScoringProfile =
+    options.scoringProfile ?? archive.scoringProfile
+  const activeTasks = options.tasks ?? archive.evaluatedTasks
 
-  try {
-    const loadedSuite = await resolveSuite(suiteRef, options.repoRoot)
-    effectiveProfile =
-      options.scoringProfile ?? loadedSuite.manifest.defaultScoringProfile
+  let cases: readonly BenchmarkCase[]
+  if (isLegacy) {
+    try {
+      const loadedSuite = await resolveSuite(suiteRef, options.repoRoot)
+      cases = applyScoringProfile(
+        loadedSuite.cases,
+        loadedSuite.manifest,
+        effectiveProfile
+      )
+    } catch {
+      if (embeddedCases === undefined) {
+        throw new Error(
+          `Could not resolve suite "${suiteRef}" for legacy archive ${options.archivePath}`
+        )
+      }
+      cases = embeddedCases
+    }
+  } else {
+    let loadedSuite
+    try {
+      loadedSuite = await resolveSuite(suiteRef, options.repoRoot)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      throw new Error(
+        `Cannot replay archive ${options.archivePath}: failed to resolve suite "${suiteRef}" (${message}). Pass --suite <path/to/suite.json> to locate the reference suite.`
+      )
+    }
+
+    if (options.allowSuiteMismatch !== true) {
+      if (loadedSuite.manifest.version !== archive.suite.version) {
+        throw new Error(
+          `Suite version mismatch for "${loadedSuite.manifest.id}": archive recorded ${archive.suite.version}, resolved ${loadedSuite.manifest.version}. Pass --allow-suite-mismatch to override.`
+        )
+      }
+      if (
+        archive.suite.casesSha256 !== '' &&
+        loadedSuite.casesSha256 !== archive.suite.casesSha256
+      ) {
+        throw new Error(
+          `Suite cases SHA-256 mismatch for "${loadedSuite.manifest.id}": archive recorded ${archive.suite.casesSha256.slice(0, 12)}, resolved ${loadedSuite.casesSha256.slice(0, 12)}. Pass --allow-suite-mismatch to override.`
+        )
+      }
+    }
+
     cases = applyScoringProfile(
       loadedSuite.cases,
       loadedSuite.manifest,
       effectiveProfile
     )
-    suiteTasks = loadedSuite.manifest.tasks
-  } catch {
-    if (embeddedCases === undefined) {
-      throw new Error(
-        `Could not resolve suite "${suiteRef}" and archive contains no embedded cases`
-      )
-    }
-    cases = embeddedCases
   }
 
   const caseById = new Map(cases.map((item) => [item.id, item]))
@@ -434,7 +549,6 @@ export async function replayArchive(options: {
     }))
   }
 
-  const activeTasks = options.tasks ?? suiteTasks
   return evaluateRunArchive(
     { ...archive, schemaVersion: SCHEMA_VERSION, providerRuns },
     cases,

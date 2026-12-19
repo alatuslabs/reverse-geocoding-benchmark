@@ -383,10 +383,19 @@ export async function loadPolygonFeatures(
 
   const nameKeys = options.nameProperty
     ? [options.nameProperty]
-    : ['TOWN', 'NAME', 'name', 'MUNICIPALITY', 'municipality', 'ISO_A2', 'ADMIN']
+    : [
+        'TOWN',
+        'TOWN20',
+        'NAME',
+        'name',
+        'MUNICIPALITY',
+        'municipality',
+        'ISO_A2',
+        'ADMIN'
+      ]
   const idKeys = options.idProperty
     ? [options.idProperty]
-    : ['TOWN_ID', 'GEOID', 'id', 'ID', 'ISO_A2', 'code']
+    : ['TOWN_ID', 'GEOID20', 'GEOID', 'id', 'ID', 'ISO_A2', 'code']
   const countryKeys = options.countryProperty
     ? [options.countryProperty]
     : ['country_code', 'COUNTRY_CODE', 'ISO_A2', 'iso_a2']
@@ -440,6 +449,8 @@ export async function loadAddressPointFeatures(
     const props = isRecord(item.properties) ? item.properties : {}
     const id =
       readStringProperty(props, [
+        'ADDR_PT_ID',
+        'MASTER_ADDRESS_ID',
         'ADDRESS_ID',
         'SITE_ID',
         'address_id',

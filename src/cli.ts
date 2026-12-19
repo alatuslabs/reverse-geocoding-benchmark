@@ -42,6 +42,7 @@ import {
   type ProviderRunArchive,
   type RunArchive,
   SCHEMA_VERSION,
+  SCORING_SPEC_VERSION,
   type ScoringProfile,
   type SuiteManifest
 } from './types.ts'
@@ -108,14 +109,16 @@ Run options:
   --suite <id|path>          Suite ID, manifest JSON, or CSV (default: ${DEFAULT_SUITE_ID})
   --providers <list>         Comma-separated provider IDs (default: all registered)
   --tasks <list>             Filter evaluated tasks (country, admin_hierarchy, municipality,
-                             locality, postal_code, street, address, water_uninhabited)
-  --scoring-profile <name>   strict-municipality | historical-2026-12
+                             locality, postal_code, street, address, address_recovery,
+                             water_uninhabited)
+  --scoring-profile <name>   authoritative | historical-2026-12 | tokyo-ward-sensitivity
   --geonames-file <path>     Pinned local GeoNames .txt or .zip file (records SHA-256)
   --polygons <path>          Local GeoJSON polygons for offline containment provider
+  --polygons-country <code>  Default ISO country code for local-polygons provider
   --country-polygons <path>  Local country GeoJSON for country-polygon + GeoNames baseline
   --import <path>            Import JSON/JSONL records (PostGIS or custom geocoder output)
   --import-label <text>      Display label for imported provider
-  --allow-public-bulk        Override the ${PUBLIC_DEMO_MAX_CASES}-case guard on public Nominatim/BigDataCloud
+  --allow-public-bulk        Override the ${PUBLIC_DEMO_MAX_CASES}-case guard on public endpoints
   --out <path>               Write full versioned RunArchive JSON (includes raw responses)
   --export-geojson <path>    Export QGIS-ready GeoJSON FeatureCollection
   --export-gpkg <path>       Export OGC GeoPackage (.gpkg, Bun only)
@@ -125,10 +128,11 @@ Run options:
   --cache-dir <path>         Cache directory for GeoNames data (default: .cache)
 
 Replay / Export options:
-  --suite <id|path>          Override suite manifest used for scoring
-  --scoring-profile <name>   strict-municipality | historical-2026-12
-  --tasks <list>             Filter tasks to evaluate
+  --suite <id|path>          Locate or override suite manifest used for scoring
+  --scoring-profile <name>   Override archived scoring profile
+  --tasks <list>             Override archived evaluated tasks
   --renormalize              Re-run current normalizers over stored raw provider responses
+  --allow-suite-mismatch     Allow replay even if suite version or SHA-256 differs
   --export-geojson <path>    Export QGIS-ready GeoJSON
   --export-gpkg <path>       Export OGC GeoPackage (.gpkg, Bun only)
   --export-csv <path>        Export flat CSV
@@ -155,9 +159,7 @@ Environment:
   GOOGLE_MAPS_API_KEY        Google Maps Geocoding key ("google")
   MAPBOX_ACCESS_TOKEN        Mapbox Geocoding v6 token ("mapbox")
   GEOAPIFY_API_KEY           Geoapify key ("geoapify")
-  LOCATIONIQ_API_KEY         LocationIQ key ("locationiq")
-  HERE_API_KEY               HERE Revgeocode key ("here")
-  OPENCAGE_API_KEY           OpenCage key ("opencage")`)
+  LOCATIONIQ_API_KEY         LocationIQ key ("locationiq", "locationiq-address")`)
 }
 
 async function emitExports(
@@ -245,6 +247,7 @@ async function handleRun(argv: readonly string[]): Promise<void> {
       'scoring-profile': { type: 'string' },
       'geonames-file': { type: 'string' },
       polygons: { type: 'string' },
+      'polygons-country': { type: 'string' },
       'country-polygons': { type: 'string' },
       import: { type: 'string' },
       'import-label': { type: 'string' },
@@ -278,7 +281,7 @@ async function handleRun(argv: readonly string[]): Promise<void> {
   const profileRaw = values['scoring-profile']
   if (profileRaw !== undefined && !isScoringProfile(profileRaw)) {
     throw new Error(
-      `Unknown --scoring-profile "${profileRaw}". Expected strict-municipality or historical-2026-12.`
+      `Unknown --scoring-profile "${profileRaw}". Expected authoritative, historical-2026-12, or tokyo-ward-sensitivity.`
     )
   }
   const scoringProfile: ScoringProfile =
@@ -296,6 +299,7 @@ async function handleRun(argv: readonly string[]): Promise<void> {
     cacheDir,
     geonamesFile: values['geonames-file'],
     polygonsFile: values.polygons,
+    polygonsDefaultCountry: values['polygons-country'],
     countryPolygonsFile: values['country-polygons'],
     importFile: values.import,
     importLabel: values['import-label'],
@@ -306,9 +310,7 @@ async function handleRun(argv: readonly string[]): Promise<void> {
     googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY,
     mapboxAccessToken: process.env.MAPBOX_ACCESS_TOKEN,
     geoapifyApiKey: process.env.GEOAPIFY_API_KEY,
-    locationIqApiKey: process.env.LOCATIONIQ_API_KEY,
-    hereApiKey: process.env.HERE_API_KEY,
-    openCageApiKey: process.env.OPENCAGE_API_KEY
+    locationIqApiKey: process.env.LOCATIONIQ_API_KEY
   })
 
   let selectedProviders: readonly ProviderDefinition[]
@@ -362,6 +364,9 @@ async function handleRun(argv: readonly string[]): Promise<void> {
   const archive: RunArchive = {
     schemaVersion: SCHEMA_VERSION,
     generatedAt: new Date().toISOString(),
+    scoringProfile,
+    scoringSpecVersion: SCORING_SPEC_VERSION,
+    evaluatedTasks: [...requestedTasks],
     suite: {
       id: loadedSuite.manifest.id,
       version: loadedSuite.manifest.version,
@@ -403,6 +408,7 @@ async function handleReplayOrExport(
       'scoring-profile': { type: 'string' },
       tasks: { type: 'string' },
       renormalize: { type: 'boolean', default: false },
+      'allow-suite-mismatch': { type: 'boolean', default: false },
       format: { type: 'string', default: 'table' },
       'export-geojson': { type: 'string' },
       'export-gpkg': { type: 'string' },
@@ -425,7 +431,7 @@ async function handleReplayOrExport(
   const profileRaw = values['scoring-profile']
   if (profileRaw !== undefined && !isScoringProfile(profileRaw)) {
     throw new Error(
-      `Unknown --scoring-profile "${profileRaw}". Expected strict-municipality or historical-2026-12.`
+      `Unknown --scoring-profile "${profileRaw}". Expected authoritative, historical-2026-12, or tokyo-ward-sensitivity.`
     )
   }
 
@@ -435,7 +441,8 @@ async function handleReplayOrExport(
     suiteRef: values.suite,
     scoringProfile: profileRaw,
     tasks: parseTaskList(values.tasks),
-    renormalizeRaw: values.renormalize
+    renormalizeRaw: values.renormalize,
+    allowSuiteMismatch: values['allow-suite-mismatch']
   })
 
   await emitExports(report, {
@@ -504,13 +511,11 @@ async function handleGenerateTransects(argv: readonly string[]): Promise<void> {
     id: suiteId,
     version: '1.0.0',
     title: `Boundary transects (${values.geography ?? 'custom'})`,
-    description: `Paired points generated at ${distances.join(', ')}m across administrative boundaries.`,
+    description: `Paired points generated across shared administrative boundaries (nominal distances: ${distances.join(', ')}m, recorded as measured boundary distances).`,
     collection: 'adversarial',
     geography: values.geography ?? 'custom',
-    tasks: values.country
-      ? ['country', 'municipality']
-      : ['municipality'],
-    defaultScoringProfile: 'strict-municipality',
+    tasks: values.country ? ['country', 'municipality'] : ['municipality'],
+    defaultScoringProfile: 'authoritative',
     casesFile: 'cases.csv',
     casesFormat: 'v2-csv',
     referenceSources: [values.source ?? 'User-supplied polygon GeoJSON']
@@ -568,15 +573,24 @@ async function handleGeneratePerturbations(argv: readonly string[]): Promise<voi
     defaultCountryCode: values.country
   })
 
+  const tasks: BenchmarkTask[] = []
+  if (distances.includes(0)) {
+    if (values.country) tasks.push('country')
+    tasks.push('municipality', 'postal_code', 'street', 'address')
+  }
+  if (distances.some((d) => d > 0)) {
+    tasks.push('address_recovery')
+  }
+
   const manifest: SuiteManifest = {
     id: suiteId,
     version: '1.0.0',
-    title: `Address perturbation (${values.geography ?? 'custom'})`,
-    description: `Authoritative address points displaced by ${distances.join(', ')}m.`,
+    title: `Authoritative addresses and positional recovery (${values.geography ?? 'custom'})`,
+    description: `Exact address points (0m) scored on authoritative tasks plus displaced points (${distances.filter((d) => d > 0).join(', ')}m) scored separately on address_recovery.`,
     collection: 'adversarial',
     geography: values.geography ?? 'custom',
-    tasks: ['municipality', 'postal_code', 'street', 'address'],
-    defaultScoringProfile: 'strict-municipality',
+    tasks,
+    defaultScoringProfile: 'authoritative',
     casesFile: 'cases.csv',
     casesFormat: 'v2-csv',
     referenceSources: [values.source ?? 'User-supplied address point GeoJSON']
@@ -588,7 +602,7 @@ async function handleGeneratePerturbations(argv: readonly string[]): Promise<voi
     cases
   )
   console.log(
-    `Generated ${cases.length} perturbation cases from ${points.length} address points.\nManifest: ${manifestPath}\nCases: ${casesPath}`
+    `Generated ${cases.length} cases from ${points.length} address points.\nManifest: ${manifestPath}\nCases: ${casesPath}`
   )
 }
 
@@ -610,9 +624,7 @@ function handleListProviders(): void {
     googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY,
     mapboxAccessToken: process.env.MAPBOX_ACCESS_TOKEN,
     geoapifyApiKey: process.env.GEOAPIFY_API_KEY,
-    locationIqApiKey: process.env.LOCATIONIQ_API_KEY,
-    hereApiKey: process.env.HERE_API_KEY,
-    openCageApiKey: process.env.OPENCAGE_API_KEY
+    locationIqApiKey: process.env.LOCATIONIQ_API_KEY
   })
   for (const provider of registry) {
     const cap = provider.capabilities

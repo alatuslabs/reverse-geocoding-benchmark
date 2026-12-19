@@ -1,0 +1,22 @@
+{
+  "id": "us-ma-cambridge-addresses",
+  "version": "1.0.0",
+  "title": "Authoritative addresses and positional recovery (us-ma)",
+  "description": "Exact address points (0m) scored on authoritative tasks plus displaced points (25m) scored separately on address_recovery.",
+  "collection": "adversarial",
+  "geography": "us-ma",
+  "tasks": [
+    "country",
+    "municipality",
+    "postal_code",
+    "street",
+    "address",
+    "address_recovery"
+  ],
+  "defaultScoringProfile": "authoritative",
+  "casesFile": "cases.csv",
+  "casesFormat": "v2-csv",
+  "referenceSources": [
+    "MassGIS Master Address Points (arcgisserver.digital.mass.gov/AGOL/MassGIS_Master_Address_Points/FeatureServer/0)"
+  ]
+}

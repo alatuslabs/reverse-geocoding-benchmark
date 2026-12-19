@@ -4,6 +4,7 @@ import {
   type AddressPointFeature,
   bboxesOverlap,
   destinationPoint,
+  distanceToGeometryBoundaryMeters,
   haversineMeters,
   initialBearingDeg,
   type NamedPolygonFeature,
@@ -13,6 +14,10 @@ import type { BenchmarkCase, CentroidType, SuiteManifest } from './types.ts'
 
 export const DEFAULT_TRANSECT_DISTANCES_M = [10, 25, 50, 100, 250, 1000] as const
 export const DEFAULT_PERTURBATION_DISTANCES_M = [0, 5, 10, 25, 50, 100] as const
+
+const SHARED_BOUNDARY_TOLERANCE_M = 0.5
+const DISTANCE_MIN_RATIO = 0.85
+const DISTANCE_MAX_RATIO = 1.15
 
 /** Deterministic seeded PRNG (Mulberry32) so generated suites are reproducible. */
 function createSeededRandom(seed: number): () => number {
@@ -82,7 +87,7 @@ export function generateBoundaryTransectCases(
     )
   }
 
-  const probeM = Math.max(2, Math.min(5, (usableDistances[0] ?? 10) / 2))
+  const probeM = Math.max(1, Math.min(3, (usableDistances[0] ?? 10) / 3))
   const stations: CandidateBoundaryStation[] = []
 
   for (let i = 0; i < polygons.length; i++) {
@@ -92,7 +97,7 @@ export function generateBoundaryTransectCases(
     for (let j = i + 1; j < polygons.length; j++) {
       const polyB = polygons[j]
       if (polyB === undefined) continue
-      if (bboxesOverlap(polyA.bbox, polyB.bbox, 0.001)) {
+      if (bboxesOverlap(polyA.bbox, polyB.bbox, 0.0005)) {
         neighbors.push(polyB)
       }
     }
@@ -141,29 +146,38 @@ export function generateBoundaryTransectCases(
 
         for (const polyB of neighbors) {
           if (
-            pointInGeometry(
+            !pointInGeometry(
               outsideProbe.longitude,
               outsideProbe.latitude,
               polyB.geometry,
               polyB.bbox
             )
           ) {
-            stations.push({
-              polyA,
-              polyB,
-              midLat,
-              midLon,
-              bearingToA,
-              bearingToB
-            })
-            break
+            continue
           }
+          // Verify genuine shared boundary: segment midpoint must touch polyB within tolerance.
+          const gapM = distanceToGeometryBoundaryMeters(
+            midLat,
+            midLon,
+            polyB.geometry
+          )
+          if (gapM > SHARED_BOUNDARY_TOLERANCE_M) {
+            continue
+          }
+          stations.push({
+            polyA,
+            polyB,
+            midLat,
+            midLon,
+            bearingToA,
+            bearingToB
+          })
+          break
         }
       }
     }
   }
 
-  // Deterministic Fisher-Yates shuffle to sample evenly across boundaries.
   for (let i = stations.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1))
     const tmp = stations[i]
@@ -201,15 +215,55 @@ export function generateBoundaryTransectCases(
         distanceM
       )
 
-      const validA =
-        pointInGeometry(ptA.longitude, ptA.latitude, station.polyA.geometry, station.polyA.bbox) &&
-        !pointInGeometry(ptA.longitude, ptA.latitude, station.polyB.geometry, station.polyB.bbox)
-      const validB =
-        pointInGeometry(ptB.longitude, ptB.latitude, station.polyB.geometry, station.polyB.bbox) &&
-        !pointInGeometry(ptB.longitude, ptB.latitude, station.polyA.geometry, station.polyA.bbox)
+      const inOnlyA =
+        pointInGeometry(
+          ptA.longitude,
+          ptA.latitude,
+          station.polyA.geometry,
+          station.polyA.bbox
+        ) &&
+        !polygons.some(
+          (other) =>
+            other.id !== station.polyA.id &&
+            pointInGeometry(ptA.longitude, ptA.latitude, other.geometry, other.bbox)
+        )
+      const inOnlyB =
+        pointInGeometry(
+          ptB.longitude,
+          ptB.latitude,
+          station.polyB.geometry,
+          station.polyB.bbox
+        ) &&
+        !polygons.some(
+          (other) =>
+            other.id !== station.polyB.id &&
+            pointInGeometry(ptB.longitude, ptB.latitude, other.geometry, other.bbox)
+        )
+      if (!inOnlyA || !inOnlyB) continue
 
-      if (!validA || !validB) continue
+      const actualDistA = distanceToGeometryBoundaryMeters(
+        ptA.latitude,
+        ptA.longitude,
+        station.polyA.geometry
+      )
+      const actualDistB = distanceToGeometryBoundaryMeters(
+        ptB.latitude,
+        ptB.longitude,
+        station.polyB.geometry
+      )
 
+      const validDistA =
+        actualDistA > uncertaintyM &&
+        actualDistA >= distanceM * DISTANCE_MIN_RATIO &&
+        actualDistA <= distanceM * DISTANCE_MAX_RATIO
+      const validDistB =
+        actualDistB > uncertaintyM &&
+        actualDistB >= distanceM * DISTANCE_MIN_RATIO &&
+        actualDistB <= distanceM * DISTANCE_MAX_RATIO
+      if (!validDistA || !validDistB) continue
+
+      const measuredA = Math.round(actualDistA * 10) / 10
+      const measuredB = Math.round(actualDistB * 10) / 10
       const countryA =
         station.polyA.countryCode ?? options.defaultCountryCode ?? undefined
       const countryB =
@@ -233,9 +287,9 @@ export function generateBoundaryTransectCases(
             geometryType: station.polyA.geometry.type,
             ...(uncertaintyM > 0 ? { positionalUncertaintyM: uncertaintyM } : {})
           },
-          boundaryDistanceM: distanceM,
+          boundaryDistanceM: measuredA,
           boundaryPairId: pairId,
-          notes: `${distanceM}m inside ${station.polyA.name} across boundary from ${station.polyB.name}`
+          notes: `Measured ${measuredA}m (nominal ${distanceM}m) inside ${station.polyA.name} across shared boundary with ${station.polyB.name}`
         },
         {
           id: `${pairId}_${slugify(station.polyB.name)}_${distanceM}m`,
@@ -254,9 +308,9 @@ export function generateBoundaryTransectCases(
             geometryType: station.polyB.geometry.type,
             ...(uncertaintyM > 0 ? { positionalUncertaintyM: uncertaintyM } : {})
           },
-          boundaryDistanceM: distanceM,
+          boundaryDistanceM: measuredB,
           boundaryPairId: pairId,
-          notes: `${distanceM}m inside ${station.polyB.name} across boundary from ${station.polyA.name}`
+          notes: `Measured ${measuredB}m (nominal ${distanceM}m) inside ${station.polyB.name} across shared boundary with ${station.polyA.name}`
         }
       )
     }
@@ -266,6 +320,12 @@ export function generateBoundaryTransectCases(
       acceptedStations++
       cases.push(...pairCases)
     }
+  }
+
+  if (cases.length === 0) {
+    throw new Error(
+      `Generated 0 boundary transect cases from ${polygons.length} polygons (no adjacent polygons satisfied shared-boundary tolerance <= ${SHARED_BOUNDARY_TOLERANCE_M}m and uncertainty > ${uncertaintyM}m)`
+    )
   }
 
   return cases
@@ -299,20 +359,37 @@ function readProp(
   return null
 }
 
-function classifyCentroidType(raw: string | null): CentroidType {
+/**
+ * Classifies authoritative address point placement codes.
+ * Supports MassGIS Basic Address Points / MAD POINT_TYPE codes:
+ * BC (building centroid), BEP (building entry point), PC (parcel centroid).
+ */
+export function classifyCentroidType(raw: string | null): CentroidType {
   if (raw === null) return 'unknown'
-  const lower = raw.toLowerCase()
+  const lower = raw.trim().toLowerCase()
+  if (lower === 'bc') return 'building'
+  if (lower === 'bep') return 'entrance'
+  if (lower === 'pc') return 'parcel'
   if (
     lower.includes('entrance') ||
+    lower.includes('entry') ||
     lower.includes('door') ||
     lower.includes('access')
   ) {
     return 'entrance'
   }
-  if (lower.includes('rooftop') || lower.includes('build') || lower.includes('struct')) {
+  if (
+    lower.includes('rooftop') ||
+    lower.includes('build') ||
+    lower.includes('struct')
+  ) {
     return 'building'
   }
-  if (lower.includes('parcel') || lower.includes('lot') || lower.includes('property')) {
+  if (
+    lower.includes('parcel') ||
+    lower.includes('lot') ||
+    lower.includes('property')
+  ) {
     return 'parcel'
   }
   return 'unknown'
@@ -328,13 +405,36 @@ export function generateAddressPerturbationCases(
 
   const houseKeys = options.houseNumberProperty
     ? [options.houseNumberProperty]
-    : ['FULL_NUM', 'ADDR_NUM', 'address_number', 'house_number', 'HOUSENUM']
+    : [
+        'FULL_NUM',
+        'FULL_NUMBER_STANDARDIZED',
+        'ADDR_NUM',
+        'ADDRESS_NUMBER',
+        'address_number',
+        'house_number',
+        'HOUSENUM'
+      ]
   const streetKeys = options.streetProperty
     ? [options.streetProperty]
-    : ['STREET_NAME', 'FULL_STREET', 'road_name', 'street', 'STREET']
+    : [
+        'STREETNAME',
+        'STREET_NAME',
+        'FULL_STREET',
+        'road_name',
+        'street',
+        'STREET'
+      ]
   const muniKeys = options.municipalityProperty
     ? [options.municipalityProperty]
-    : ['COMMUNITY_NAME', 'TOWN', 'suburb_locality', 'town_city', 'municipality', 'city']
+    : [
+        'GEOGRAPHIC_TOWN',
+        'COMMUNITY_NAME',
+        'TOWN',
+        'suburb_locality',
+        'town_city',
+        'municipality',
+        'city'
+      ]
   const postalKeys = options.postalCodeProperty
     ? [options.postalCodeProperty]
     : ['POSTCODE', 'ZIPCODE', 'ZIP', 'postcode', 'postal_code']
@@ -354,6 +454,7 @@ export function generateAddressPerturbationCases(
   }
 
   const cases: BenchmarkCase[] = []
+  const seenCoords = new Set<string>()
   let selected = 0
 
   for (const idx of indices) {
@@ -361,14 +462,19 @@ export function generateAddressPerturbationCases(
     const pt = points[idx]
     if (pt === undefined) continue
 
+    const coordKey = `${pt.latitude.toFixed(6)},${pt.longitude.toFixed(6)}`
+    if (seenCoords.has(coordKey)) continue
+
     const houseNumber = readProp(pt.properties, houseKeys)
     const street = readProp(pt.properties, streetKeys)
     if (houseNumber === null || street === null) continue
 
+    seenCoords.add(coordKey)
     const municipality = readProp(pt.properties, muniKeys)
     const postalCode = readProp(pt.properties, postalKeys)
     const centroidType = classifyCentroidType(readProp(pt.properties, centroidKeys))
     const bearingDeg = Math.round(rng() * 360)
+    const countryCode = options.defaultCountryCode?.toUpperCase()
 
     selected++
     for (const offsetM of distances) {
@@ -377,22 +483,33 @@ export function generateAddressPerturbationCases(
           ? { latitude: pt.latitude, longitude: pt.longitude }
           : destinationPoint(pt.latitude, pt.longitude, bearingDeg, offsetM)
 
+      // 0m points carry authoritative ground truth (`address`, `street`, `postal_code`, `municipality`).
+      // Displaced (>0m) points test `address_recovery` under positional noise without claiming
+      // the displaced coordinate itself legally belongs to the original address or municipality.
+      const expected =
+        offsetM === 0
+          ? {
+              ...(countryCode !== undefined ? { countryCode } : {}),
+              ...(municipality !== null ? { municipality } : {}),
+              ...(postalCode !== null ? { postalCode } : {}),
+              street,
+              houseNumber,
+              isWaterOrUninhabited: false
+            }
+          : {
+              ...(countryCode !== undefined ? { recoveryCountryCode: countryCode } : {}),
+              ...(municipality !== null ? { recoveryMunicipality: municipality } : {}),
+              recoveryStreet: street,
+              recoveryHouseNumber: houseNumber
+            }
+
       cases.push({
         id: `${slugify(pt.id)}_${offsetM}m`,
         latitude: displaced.latitude,
         longitude: displaced.longitude,
         category: `address_${centroidType}`,
         collection: 'adversarial',
-        expected: {
-          ...(options.defaultCountryCode !== undefined
-            ? { countryCode: options.defaultCountryCode.toUpperCase() }
-            : {}),
-          ...(municipality !== null ? { municipality } : {}),
-          ...(postalCode !== null ? { postalCode } : {}),
-          street,
-          houseNumber,
-          isWaterOrUninhabited: false
-        },
+        expected,
         reference: {
           source: options.referenceSource,
           sourceId: pt.id,
@@ -401,9 +518,18 @@ export function generateAddressPerturbationCases(
         perturbationDistanceM: offsetM,
         sourcePointId: pt.id,
         centroidType,
-        notes: `Perturbed ${offsetM}m at bearing ${bearingDeg}deg from ${centroidType} address point ${pt.id}`
+        notes:
+          offsetM === 0
+            ? `Authoritative ${centroidType} address point ${pt.id}`
+            : `Perturbed ${offsetM}m at bearing ${bearingDeg}deg from ${centroidType} address point ${pt.id} (address recovery task)`
       })
     }
+  }
+
+  if (cases.length === 0) {
+    throw new Error(
+      `Generated 0 address perturbation cases from ${points.length} input points. Check house-number and street field names.`
+    )
   }
 
   return cases
@@ -420,9 +546,14 @@ const V2_CSV_HEADERS = [
   'expected_locality',
   'expected_admin1',
   'expected_admin2',
+  'expected_admin3',
   'expected_postal_code',
   'expected_street',
   'expected_house_number',
+  'recovery_country',
+  'recovery_municipality',
+  'recovery_street',
+  'recovery_house_number',
   'is_water_or_uninhabited',
   'reference_source',
   'reference_id',
@@ -451,9 +582,14 @@ export function serializeV2CasesCsv(cases: readonly BenchmarkCase[]): string {
         item.expected.locality,
         item.expected.adminHierarchy?.admin1,
         item.expected.adminHierarchy?.admin2,
+        item.expected.adminHierarchy?.admin3,
         item.expected.postalCode,
         item.expected.street,
         item.expected.houseNumber,
+        item.expected.recoveryCountryCode,
+        item.expected.recoveryMunicipality,
+        item.expected.recoveryStreet,
+        item.expected.recoveryHouseNumber,
         item.expected.isWaterOrUninhabited,
         item.reference?.source,
         item.reference?.sourceId,
@@ -478,6 +614,9 @@ export async function writeGeneratedSuite(
   manifest: SuiteManifest,
   cases: readonly BenchmarkCase[]
 ): Promise<{ readonly manifestPath: string; readonly casesPath: string }> {
+  if (cases.length === 0) {
+    throw new Error(`Refusing to write empty suite "${manifest.id}"`)
+  }
   const absDir = resolve(outDir)
   await mkdir(absDir, { recursive: true })
   const manifestPath = join(absDir, 'suite.json')

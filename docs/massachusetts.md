@@ -1,76 +1,83 @@
 # Regional reference suites: Massachusetts and New Zealand
 
-This guide explains how to build versioned regional suites from authoritative public GIS datasets using the framework's built-in generators.
+This guide documents how the committed Massachusetts suites were built from official MassGIS REST services and how to generate larger regional suites from downloaded MassGIS or LINZ layers.
 
-## Milestone 3: Massachusetts (MassGIS)
+## Massachusetts (MassGIS)
 
-Massachusetts provides authoritative municipal boundaries and classified address points in the public domain, and connects directly to the Cambridge examples in the historical suite.
+Two initial Massachusetts suites are committed in this repository along with their 2026-12-19 archived runs:
 
-### Reference datasets
+- [`suites/us-ma-metro-boston-transects/`](../suites/us-ma-metro-boston-transects/suite.json) (`22` cases) and [`results/us-ma-metro-boston-transects-2026-12-19.json`](../results/us-ma-metro-boston-transects-2026-12-19.json)
+- [`suites/us-ma-cambridge-addresses/`](../suites/us-ma-cambridge-addresses/suite.json) (`24` cases) and [`results/us-ma-cambridge-addresses-2026-12-19.json`](../results/us-ma-cambridge-addresses-2026-12-19.json)
 
-1. **Municipal boundaries:** [MassGIS Data: Municipalities](https://www.mass.gov/info-details/massgis-data-municipalities) (`TOWNSSURVEY_POLY`, reprojected to EPSG:4326 GeoJSON). Key fields: `TOWN`, `TOWN_ID`.
-2. **Authoritative address points:** [MassGIS Master Address Data: Basic Address Points](https://www.mass.gov/info-details/massgis-data-master-address-data-basic-address-points) (reprojected to EPSG:4326 GeoJSON). Key fields: `FULL_NUM`, `STREET_NAME`, `COMMUNITY_NAME`, `POSTCODE`, `POINT_TYPE`.
+### Official MassGIS sources and field schemas
 
-Convert downloaded shapefiles or FileGDB layers to WGS 84 GeoJSON with GDAL (`ogr2ogr`):
+1. **Municipal boundaries:** [MassGIS Data: Municipalities](https://www.mass.gov/info-details/massgis-data-municipalities) (`TOWNSSURVEY_POLY` shapefile with `TOWN` and `TOWN_ID`) or the live MassGIS ArcGIS FeatureServer `AGOL/Census2020_Towns/FeatureServer/2` (`TOWN20`, `TOWN_ID`, `GEOID20`).
+2. **Master Address Data:** [MassGIS Basic Address Points](https://www.mass.gov/info-details/massgis-data-master-address-data-basic-address-points) shapefile/FileGDB (`ADDR_PT_ID`, `FULL_NUM`, `STREETNAME`, `COMMUNITY_NAME`, `POSTCODE`, `POINT_TYPE`) or the live FeatureServer `AGOL/MassGIS_Master_Address_Points/FeatureServer/0` (`MASTER_ADDRESS_ID`, `FULL_NUMBER_STANDARDIZED`, `STREET_NAME`, `GEOGRAPHIC_TOWN`, `COMMUNITY_NAME`, `POSTCODE`, `POINT_TYPE`).
+
+Both address schemas use the same `POINT_TYPE` placement codes, which the generator maps automatically:
+
+- `BC` maps to `building` (building centroid)
+- `BEP` maps to `entrance` (building entry point)
+- `PC` maps to `parcel` (parcel centroid)
+
+### Reproducing the MassGIS FeatureServer extracts
+
+Fetch WGS 84 GeoJSON directly from MassGIS ArcGIS Server:
 
 ```bash
-ogr2ogr -f GeoJSON -t_srs EPSG:4326 massgis-municipalities.geojson TOWNSSURVEY_POLY.shp
-ogr2ogr -f GeoJSON -t_srs EPSG:4326 massgis-addresses.geojson MAD_BASIC_ADDRESS_POINTS.gdb
+curl -fsSL \
+  "https://arcgisserver.digital.mass.gov/arcgisserver/rest/services/AGOL/Census2020_Towns/FeatureServer/2/query?where=TOWN20+IN+(%27CAMBRIDGE%27,%27BOSTON%27,%27SOMERVILLE%27,%27BROOKLINE%27,%27WATERTOWN%27)&outFields=TOWN20,TOWN_ID,GEOID20,COUNTY20&outSR=4326&f=geojson" \
+  -o towns.geojson
 ```
 
-### Generate the boundary transect suite
-
-Generate paired points across municipal borders at 10, 25, 50, 100, 250, and 1,000 meters, excluding distances at or below a 5-meter positional uncertainty threshold:
+Generate the boundary transect suite (5m uncertainty filter, measured boundary distances):
 
 ```bash
 bun run src/cli.ts generate-transects \
-  --input massgis-municipalities.geojson \
-  --out-dir suites/us-ma-transects \
-  --suite-id us-ma-transects \
+  --input towns.geojson \
+  --out-dir suites/us-ma-metro-boston-transects \
+  --suite-id us-ma-metro-boston-transects \
   --geography us-ma \
   --country US \
-  --name-prop TOWN \
+  --name-prop TOWN20 \
   --id-prop TOWN_ID \
-  --source "MassGIS Municipalities (TOWNSSURVEY_POLY)" \
+  --source "MassGIS Census 2020 Towns (arcgisserver.digital.mass.gov/AGOL/Census2020_Towns/FeatureServer/2)" \
+  --distances 25,100,250 \
   --uncertainty 5 \
-  --max-stations 50 \
+  --max-stations 4 \
   --seed 20261219
 ```
 
-### Generate the address perturbation suite
-
-Generate displaced coordinates at 0, 5, 10, 25, 50, and 100 meters while keeping building, entrance, and parcel centroids separated:
+Generate the authoritative address (`0m`) and recovery (`25m`) suite from a Basic Address Points or Master Address Points GeoJSON extract:
 
 ```bash
 bun run src/cli.ts generate-perturbations \
   --input massgis-addresses.geojson \
-  --out-dir suites/us-ma-addresses \
-  --suite-id us-ma-addresses \
+  --out-dir suites/us-ma-cambridge-addresses \
+  --suite-id us-ma-cambridge-addresses \
   --geography us-ma \
   --country US \
-  --source "MassGIS Basic Address Points" \
-  --max-points 100 \
+  --source "MassGIS Master Address Points" \
+  --distances 0,25 \
+  --max-points 12 \
   --seed 20261219
 ```
 
-### Run and inspect in QGIS
-
-Evaluate a self-hosted Nominatim instance, hosted geocoders, or the local polygon containment baseline, and export a GeoPackage:
+### Replaying and exporting for QGIS
 
 ```bash
-bun run src/cli.ts run \
-  --suite suites/us-ma-transects/suite.json \
-  --polygons massgis-municipalities.geojson \
-  --providers local-polygons \
-  --out out/us-ma-transects-run.json \
-  --export-gpkg out/us-ma-transects.gpkg
+bun run src/cli.ts replay results/us-ma-metro-boston-transects-2026-12-19.json --renormalize
+bun run src/cli.ts export results/us-ma-cambridge-addresses-2026-12-19.json \
+  --export-gpkg out/cambridge-addresses.gpkg \
+  --export-geojson out/cambridge-addresses.geojson \
+  --include-displacement
 ```
 
-Open `massgis-municipalities.geojson` alongside `out/us-ma-transects.gpkg` in QGIS to inspect boundary-distance failures and displacement vectors.
+Open `towns.geojson` alongside `out/cambridge-addresses.gpkg` in QGIS to inspect `benchmark_results` points and `displacement_vectors` lines.
 
 ## Milestone 4: New Zealand (LINZ)
 
 To validate the framework against a non-US addressing system, use [LINZ Road, Address, and Places Data](https://www.linz.govt.nz/products-services/data/types-linz-data/road-address-and-places-data):
 
-- Download the NZ Street Address layer (`nz-street-address`) and NZ Suburbs and Localities layer as EPSG:4326 GeoJSON from the LINZ Data Service.
-- Run `generate-perturbations` with `--country NZ --geography nz --source "LINZ NZ Street Address"`. The generator already recognizes LINZ column names (`address_number`, `road_name`, `suburb_locality`, `town_city`).
+- Export the NZ Street Address layer (`nz-street-address`) and NZ Suburbs and Localities layer as EPSG:4326 GeoJSON from the LINZ Data Service.
+- Run `generate-perturbations` with `--country NZ --geography nz --source "LINZ NZ Street Address"`. The generator reads LINZ column names (`address_id`, `address_number`, `road_name`, `suburb_locality`, `town_city`).

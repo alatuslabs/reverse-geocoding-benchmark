@@ -1,10 +1,16 @@
 # Reverse Geocoding Benchmark
 
-An open framework for evaluating reverse geocoders against geographic reference data. Measure administrative boundary accuracy, locality assignment, street and address matching, and behavior near borders and coastlines.
+An open framework for evaluating reverse geocoders against geographic reference data. Measure administrative boundary accuracy, locality assignment, street and address matching, positional address recovery, and behavior near borders and coastlines.
 
-Run published test suites against hosted APIs, self-hosted geocoders, local polygon files, or imported results from your own spatial database. Replay archived runs offline when scoring rules change, and export results to GeoJSON or GeoPackage for inspection in QGIS.
+Run published test suites against hosted APIs, self-hosted geocoders, local polygon files, or imported results from your own spatial database. Replay archived runs offline with verified suite hashes, and export results to GeoJSON, CSV, or OGC GeoPackage for inspection in QGIS.
 
-Current published results in this repository cover **a 26-coordinate stress test for city-level reverse geocoding** (`suites/historical-2026-12`). Regional municipal and address suites built from official MassGIS and LINZ datasets are next on the roadmap.
+## Published suites
+
+| Suite | Collection | Geography | Cases | Reference data |
+| --- | --- | --- | ---: | --- |
+| [`historical-2026-12`](suites/historical-2026-12/suite.json) | `adversarial` | Global (selected) | 26 | Hand-curated city boundary stress test |
+| [`us-ma-metro-boston-transects`](suites/us-ma-metro-boston-transects/suite.json) | `adversarial` | Massachusetts (`us-ma`) | 22 | MassGIS Census 2020 Towns (`TOWN20`, `TOWN_ID`) |
+| [`us-ma-cambridge-addresses`](suites/us-ma-cambridge-addresses/suite.json) | `adversarial` | Massachusetts (`us-ma`) | 24 | MassGIS Master Address Points (`BC`, `BEP`, `PC`) |
 
 ## Tasks and design principles
 
@@ -13,33 +19,58 @@ Results are reported separately for each task, geography, and suite collection. 
 | Task | Reference data | Primary metrics |
 | --- | --- | --- |
 | `country` | Versioned country geometry | Correct country, cross-border errors |
-| `admin_hierarchy` | Official administrative polygons | Accuracy across administrative levels |
-| `municipality` | Municipal boundaries | Containment accuracy, boundary-distance breakdown |
+| `admin_hierarchy` | Official administrative polygons | Exact match plus per-level accuracy (`admin1`, `admin2`, `admin3`) |
+| `municipality` | Municipal boundaries | Containment accuracy, measured boundary-distance breakdown |
 | `locality` | Curated settlement references | Correct locality, hierarchy mismatch count |
 | `postal_code` | Official postal records | Exact normalized match, abstention rate |
-| `street` | Named road networks | Normalized street match, displacement in meters |
-| `address` | Authoritative address points | Exact address, wrong-building rate, perturbation curve |
-| `water_uninhabited` | Land and water coverage | Abstention accuracy, false-positive rate |
+| `street` | Named road networks | Normalized street match within jurisdiction, displacement |
+| `address` | Authoritative address points (0m) | Exact address, wrong-building rate, street-only abstentions |
+| `address_recovery` | Perturbed address points (>0m) | Recovery of original address under positional noise |
+| `water_uninhabited` | Land and water coverage | Validated-empty abstention accuracy, false-positive rate |
 
-Every provider declares its supported tasks. Execution failures (`unavailable`), invalid payloads (`malformed`), and undeclared tasks (`unsupported`) stay separate from geographic accuracy and never pass open-water checks.
+Every provider declares its supported tasks and request resolution (`nominatim` uses `zoom=10` for city tasks and excludes street and address tasks, while `nominatim-address` uses `zoom=18` for building resolution). Execution failures (`unavailable`), invalid payloads (`malformed`), and undeclared tasks (`unsupported`) stay separate from geographic accuracy and never pass open-water checks.
+
+Wilson 95% confidence intervals are computed only for `representative` suites with a documented sampling design, never for `adversarial` or `regression` suites.
 
 Read [docs/methodology.md](docs/methodology.md) for the full scoring specification, outcome definitions, and test-data design.
+
+## Massachusetts results (2026-12-19)
+
+Both Massachusetts suites were generated from official MassGIS REST FeatureServer layers (`arcgisserver.digital.mass.gov`), executed against live endpoints, and archived with full raw provider responses.
+
+### 1. Metro Boston municipal boundary transects (`us-ma-metro-boston-transects`)
+
+22 paired points at measured distances of 25, 100, and 250 meters across genuinely shared MassGIS municipal borders (Cambridge, Somerville, Boston, and Brookline, with a 5m uncertainty filter). Replay offline from [`results/us-ma-metro-boston-transects-2026-12-19.json`](results/us-ma-metro-boston-transects-2026-12-19.json):
+
+| Provider | Country (22) | Municipality (22) | 10-25m | 50-100m | 100-250m |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Local GeoJSON Polygon Containment (MassGIS) | 22/22 (100.0%) | 22/22 (100.0%) | 8/8 | 8/8 | 6/6 |
+| OSM Nominatim (`zoom=10`) | 22/22 (100.0%) | 22/22 (100.0%) | 8/8 | 8/8 | 6/6 |
+| Photon | 22/22 (100.0%) | 22/22 (100.0%) | 8/8 | 8/8 | 6/6 |
+| BigDataCloud (free client endpoint) | 22/22 (100.0%) | 9/22 (40.9%) | 3/8 | 3/8 | 3/6 |
+
+BigDataCloud collapsed all 13 Cambridge, Somerville, and Brookline transect points into `Boston`, matching only the 9 Boston points.
+
+### 2. Cambridge authoritative addresses and 25m recovery (`us-ma-cambridge-addresses`)
+
+12 distinct MassGIS Master Address Points (`BC` building centroids, `BEP` building entry points, and `PC` parcel centroids) evaluated at 0m on authoritative tasks (`country`, `municipality`, `postal_code`, `street`, `address`), plus 12 displaced points at 25m evaluated separately on `address_recovery`. Replay offline from [`results/us-ma-cambridge-addresses-2026-12-19.json`](results/us-ma-cambridge-addresses-2026-12-19.json):
+
+| Provider | Municipality (0m) | Postal code (0m) | Street (0m) | Address (0m) | Wrong bldg / St-only (0m) | Address recovery (25m) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| OSM Nominatim (`zoom=18`) | 10/12 (83.3%) | 10/12 (83.3%) | 7/12 (58.3%) | 3/12 (25.0%) | 2 / 2 | 0/12 (0.0%) |
+| Photon | 11/12 (91.7%) | 10/12 (83.3%) | 10/12 (83.3%) | 4/12 (33.3%) | 5 / 1 | 0/12 (0.0%) |
+
+Observed failure modes in the archived responses include an OSM postcode typo (`02318` for `02138` at `3620324_0m`), a border parcel centroid (`3617249_0m`, `PC`) assigned to Somerville instead of Cambridge, a duplex mapped with semicolon-joined house numbers (`23;25` at `3619138_0m`), and 25m offsets landing on adjacent houses or cross streets in dense urban blocks.
 
 ## Historical suite (`historical-2026-12`)
 
 [`suites/historical-2026-12/suite.json`](suites/historical-2026-12/suite.json) preserves the original 26 hand-selected edge-case coordinates ([`data/coordinates.csv`](data/coordinates.csv)) and 3 supplementary metro-vs-legal coordinates ([`data/metro-vs-legal.csv`](data/metro-vs-legal.csv)) from December 2026.
 
-All 26 coordinates were selected to expose specific geometry failure modes. Aggregate percentages on this suite do not represent random global traffic.
-
 ### Replayed results from `results/2026-12-13.json`
 
-You can reproduce both tables below offline from the committed snapshot without network calls.
+The December 2026 ground truth (`historical-2026-12`) expected `Tokyo` for `haneda` and `shibuya`. Under Japanese law, Tokyo's 23 special wards are independent municipalities (`Ota` and `Shibuya`). Rescoring the same committed responses with `--scoring-profile tokyo-ward-sensitivity` changes only those two Tokyo expectations (retaining the other 24 historical rows and London/Greater London equivalence) and flips the ranking of the three public services:
 
-#### Municipality task: historical expectations vs. strict legal municipalities
-
-In the original December 2026 ground truth (`historical-2026-12`), `haneda` and `shibuya` expected `Tokyo`. Under Japanese law, Tokyo's 23 special wards are independent municipalities (`Ota` and `Shibuya`). Rescoring the same committed responses with `--scoring-profile strict-municipality` changes the ranking of the three public services:
-
-| Provider | Country (23 land) | Municipality (`historical-2026-12`) | Municipality (`strict-municipality`) | Water abstention (3 water) |
+| Provider | Country (23 land) | Municipality (`historical-2026-12`) | Municipality (`tokyo-ward-sensitivity`) | Water abstention (3 water) |
 | --- | ---: | ---: | ---: | ---: |
 | GeoNames `cities500` | 19/23 (82.6%) | 1/23 (4.3%) | 1/23 (4.3%) | 0/3 (3 false+) |
 | GeoNames `cities500` (pop >= 15k) | 19/23 (82.6%) | 4/23 (17.4%) | 5/23 (21.7%) | 0/3 (3 false+) |
@@ -48,7 +79,7 @@ In the original December 2026 ground truth (`historical-2026-12`), `haneda` and 
 | Photon (`properties.city`) | 23/23 (100.0%) | 21/23 (91.3%) | 19/23 (82.6%) | 3/3 (0 false+) |
 | BigDataCloud (free client endpoint) | 23/23 (100.0%) | 21/23 (91.3%) | 19/23 (82.6%) | 3/3 (0 false+) |
 
-On the `locality` task (everyday city name `Tokyo` for `haneda` and `shibuya`), Nominatim, Photon, and BigDataCloud each score 21/23 (91.3%).
+Note: Because `results/2026-12-13.json` archived a single `city` field per provider, replaying both `municipality` and `locality` against that file evaluates the same label against two reference definitions rather than two independent returned entities.
 
 ### Historical evidence gaps and disclosures
 
@@ -57,33 +88,40 @@ On the `locality` task (everyday city name `Tokyo` for `haneda` and `shibuya`), 
 - **Extracted fields in v1 archive:** [`results/2026-12-13.json`](results/2026-12-13.json) stored extracted `city` and `countryCode` fields rather than raw HTTP responses. Runs created with v2 store full structured responses and raw provider payloads for replay.
 - **Algorithm differences:** Nominatim does not perform pure polygon containment. Its [reverse documentation](https://nominatim.org/release-docs/latest/api/Reverse/) specifies that it finds the closest suitable OSM object at the requested zoom level.
 - **Cambridge consistency:** Both `cambridge_ma` (scored in `data/coordinates.csv`) and `mit_cambridge` (unscored in `data/metro-vs-legal.csv`) lie inside Cambridge according to [MassGIS Municipalities](https://www.mass.gov/info-details/massgis-data-municipalities).
-- **Onde historical baseline vs. regression:** In the December 2026 article, Onde City API scored 22/26 on `dataset-2026-12-08` under `historical-2026-12` (20/26 under `strict-municipality`, because it returned `Tokyo` at Haneda and Shibuya), and its raw responses were not archived in this repository. A later release (`dataset-2026-12-13`) matched all 26 historical rows after fixes informed by the suite. That later run is a product regression check, not an independent evaluation.
+- **Onde historical baseline vs. regression:** In the December 2026 article, Onde City API scored 22/26 on `dataset-2026-12-08` under `historical-2026-12` (20/26 under `tokyo-ward-sensitivity`, because it returned `Tokyo` at Haneda and Shibuya), and its raw responses were not archived in this repository. A later release (`dataset-2026-12-13`) matched all 26 historical rows after fixes informed by the suite. That later run is a product regression check, not an independent evaluation.
 
 ## Quick start
 
 Zero runtime dependencies. Requires [Bun](https://bun.sh) 1.2+ or Node.js 22.6+ (GeoPackage `.gpkg` export requires Bun).
 
-### 1. Replay archived results offline
+### 1. Replay archived runs offline
 
-Re-score the historical archive under strict legal municipality rules without making API calls:
+Replay a v2 archive using its exact archived scoring profile, task list, and SHA-256 suite verification:
 
 ```bash
-bun run src/cli.ts replay results/2026-12-13.json --scoring-profile strict-municipality
+bun run src/cli.ts replay results/us-ma-metro-boston-transects-2026-12-19.json --renormalize
+bun run src/cli.ts replay results/us-ma-cambridge-addresses-2026-12-19.json --renormalize
+```
+
+Replay the historical December 2026 archive under the Tokyo ward sensitivity profile:
+
+```bash
+bun run src/cli.ts replay results/2026-12-13.json --scoring-profile tokyo-ward-sensitivity
 ```
 
 ### 2. Export results for QGIS
 
-Export GeoJSON with per-task outcomes and failure reasons, or export an OGC GeoPackage (`.gpkg`):
+Export GeoJSON, flat CSV, or an atomic OGC GeoPackage (`.gpkg`) containing both `benchmark_results` points and `displacement_vectors` lines:
 
 ```bash
-bun run src/cli.ts export results/2026-12-13.json \
-  --scoring-profile strict-municipality \
-  --export-geojson out/historical.geojson \
-  --export-gpkg out/historical.gpkg \
-  --export-csv out/historical.csv
+bun run src/cli.ts export results/us-ma-cambridge-addresses-2026-12-19.json \
+  --export-geojson out/cambridge-addresses.geojson \
+  --export-gpkg out/cambridge-addresses.gpkg \
+  --export-csv out/cambridge-addresses.csv \
+  --include-displacement
 ```
 
-Open `out/historical.gpkg` or `out/historical.geojson` in QGIS, then filter by `country_outcome = 'incorrect'` or `municipality_outcome = 'incorrect'` to inspect failures against reference boundaries.
+Open `out/cambridge-addresses.gpkg` in QGIS and filter by `address_outcome = 'incorrect'` or `municipality_outcome = 'incorrect'` to inspect failures and displacement vectors against reference boundaries.
 
 ### 3. Run providers against a suite
 
@@ -97,66 +135,31 @@ bun run src/cli.ts run \
   --out out/run-archive.json
 ```
 
-Evaluate a local GeoJSON boundary file or a country-polygon-prefiltered GeoNames baseline:
+Evaluate a local GeoJSON boundary file or imported PostGIS results (`{ "caseId": "...", "municipality": "...", "countryCode": "..." }`):
 
 ```bash
 bun run src/cli.ts run \
-  --suite historical-2026-12 \
-  --polygons /path/to/municipalities.geojson \
+  --suite us-ma-metro-boston-transects \
+  --polygons /path/to/towns.geojson \
+  --polygons-country US \
   --providers local-polygons
 ```
 
-Evaluate your own PostGIS query or local geocoder by importing a JSON or JSONL file (`{ "caseId": "...", "municipality": "...", "countryCode": "..." }`):
-
 ```bash
 bun run src/cli.ts run \
-  --suite historical-2026-12 \
+  --suite us-ma-cambridge-addresses \
   --import /path/to/postgis-results.jsonl \
   --import-label "PostGIS local" \
   --providers imported
 ```
 
-Run hosted or self-hosted providers by setting environment variables (`NOMINATIM_BASE_URL`, `PHOTON_BASE_URL`, `GOOGLE_MAPS_API_KEY`, `MAPBOX_ACCESS_TOKEN`, `GEOAPIFY_API_KEY`, `LOCATIONIQ_API_KEY`, `HERE_API_KEY`, `OPENCAGE_API_KEY`, `ONDE_API_KEY`):
+Run hosted or self-hosted providers by setting environment variables (`NOMINATIM_BASE_URL`, `PHOTON_BASE_URL`, `GOOGLE_MAPS_API_KEY`, `MAPBOX_ACCESS_TOKEN`, `GEOAPIFY_API_KEY`, `LOCATIONIQ_API_KEY`, `ONDE_API_KEY`). Use `nominatim` / `locationiq` (`zoom=10`) for city suites and `nominatim-address` / `locationiq-address` (`zoom=18`) for street and address suites.
 
-```bash
-NOMINATIM_BASE_URL=http://127.0.0.1:8080 bun run src/cli.ts run \
-  --suite suites/us-ma-transects/suite.json \
-  --providers nominatim \
-  --out out/ma-nominatim.json
-```
+Note: The runner blocks runs above 30 cases against public `nominatim.openstreetmap.org`, `photon.komoot.io`, and `api.bigdatacloud.net` unless you configure a self-hosted base URL or pass `--allow-public-bulk`.
 
-Note: The runner blocks runs above 30 cases against public `nominatim.openstreetmap.org` and `api.bigdatacloud.net` unless you configure a self-hosted base URL or pass `--allow-public-bulk`.
+### 4. Generate suites and run tests
 
-### 4. Generate boundary transect and address perturbation suites
-
-Generate paired points on both sides of shared polygon boundaries at 10, 25, 50, 100, 250, and 1,000 meters:
-
-```bash
-bun run src/cli.ts generate-transects \
-  --input /path/to/massgis-municipalities.geojson \
-  --out-dir suites/us-ma-transects \
-  --suite-id us-ma-transects \
-  --geography us-ma \
-  --country US \
-  --source "MassGIS Municipalities" \
-  --uncertainty 5
-```
-
-Generate displaced address-point cases while keeping building, entrance, and parcel centroids separate:
-
-```bash
-bun run src/cli.ts generate-perturbations \
-  --input /path/to/massgis-addresses.geojson \
-  --out-dir suites/us-ma-addresses \
-  --suite-id us-ma-addresses \
-  --geography us-ma \
-  --country US \
-  --source "MassGIS Basic Address Points"
-```
-
-See [docs/massachusetts.md](docs/massachusetts.md) for the complete MassGIS and LINZ preparation workflow.
-
-### 5. List suites, list providers, and run tests
+See [docs/massachusetts.md](docs/massachusetts.md) for the exact MassGIS and LINZ generator commands.
 
 ```bash
 bun run src/cli.ts list-suites
@@ -171,18 +174,10 @@ bun test
 | Milestone | Scope | Status |
 | --- | --- | --- |
 | 1. Historical suite | Preserve the 26-coordinate stress test, correct terminology, and document evidence gaps | Complete |
-| 2. Evaluation framework | Independent task scoring, versioned suites, offline replay, GIS exports, and transect/perturbation generators | Complete |
-| 3. Massachusetts suite | Municipal containment, boundary transects, and address perturbation built from MassGIS reference data | Ready for data ingestion (see [docs/massachusetts.md](docs/massachusetts.md)) |
+| 2. Evaluation framework | Independent task scoring, verified offline replay, atomic GeoPackage/GeoJSON exports, and transect/perturbation generators | Complete (validated on MassGIS data) |
+| 3. Massachusetts suite | Initial Metro Boston boundary transects (22 cases) and Cambridge address/recovery suite (24 cases) with archived runs | Initial suites published, statewide representative sample next |
 | 4. New Zealand suite | Address and road evaluation built from LINZ reference data to validate a second addressing system | Planned |
-| 5. Global expansion | Additional regional authoritative suites, stratified representative samples, and versioned multi-provider snapshots | Planned |
-
-## Contributing
-
-Pull requests are welcome for:
-
-- Authoritative regional suites with documented reference geometry sources and positional uncertainty metadata.
-- Additional provider normalizers in `src/normalize.ts` and `src/providers.ts` with declared task capabilities.
-- Scoring improvements and regression tests.
+| 5. Expansion | Additional regional authoritative suites, stratified representative samples, and verified multi-provider runs | Planned |
 
 ## Maintenance and license
 
