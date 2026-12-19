@@ -37,6 +37,8 @@ Because reverse geocoders expose different administrative schemas, scores depend
 | `geoapify` | `municipality` from `properties.city\|town\|village\|municipality`, `locality` from `properties.city\|town\|village\|suburb\|district\|municipality`, `street` from `properties.street`, `houseNumber` from `properties.housenumber` | Uses `features[0].geometry.coordinates` |
 | `onde` | `municipality` and `locality` from `properties.name`, `countryCode` from `properties.country.code`, `admin1` from `properties.region.name` | Uses returned GeoJSON feature coordinates |
 
+Imported JSON and JSONL records from `--import` accept string or numeric values for `houseNumber`, `postalCode`, and `providerFeatureId`, such as direct PostGIS JSON exports. The runner marks invalid field types and contradictory `status: "empty"` payloads as `malformed`.
+
 For `bigdatacloud`, an open-water `empty` status requires a complete `localityInfo` response envelope with no error fields, no country or administrative entries, and one of three conditions: an empty `locality`, a water-body `informative` entry, or an exact marine region name. Coastal settlements such as `Ocean City` never pass open-water checks.
 
 When a provider (or the legacy `results/2026-12-13.json` snapshot) exposes only one city label, comparing its `municipality` and `locality` scores evaluates that single label against two reference definitions rather than two independent returned entities.
@@ -108,7 +110,7 @@ Every v2 run archive (`--out`) records:
 - Provider capabilities, configuration version, `extractionRuleVersion`, `extractionRule`, and dataset metadata (including the SHA-256 digest of extracted GeoNames text)
 - Both normalized responses and raw provider JSON payloads
 
-Running `bun run src/cli.ts replay <archive.json>` reproduces the archived `scoringProfile` and `evaluatedTasks` by default. It verifies `scoringSpecVersion`, suite version, `manifestSha256`, `casesSha256`, and `referenceConfigSha256`, and it fails if the suite manifest, overrides, cases CSV, or scoring spec changed (unless you pass `--allow-suite-mismatch`). The `--renormalize` flag re-runs the current normalizers over stored `raw` payloads across all hosted, self-hosted, and `imported` provider runs. Legacy v1 archives fail explicitly if you request a non-default profile without a resolved suite manifest.
+Running `bun run src/cli.ts replay <archive.json>` reproduces the archived `scoringProfile` and `evaluatedTasks` by default. It verifies `scoringSpecVersion`, suite version, `manifestSha256`, `casesSha256`, and `referenceConfigSha256`, and it fails if the suite manifest, overrides, cases CSV, or scoring spec changed (unless you pass `--allow-suite-mismatch`). The `--renormalize` flag re-runs the current normalizers over stored `raw` payloads across all hosted, self-hosted, and `imported` provider runs. Each renormalized provider run keeps its archived `extractionRuleVersion` and `extractionRule` as provenance and records `renormalized: true`, `effectiveExtractionRuleVersion`, and `effectiveExtractionRule`. Legacy v1 archives fail explicitly if you request a non-default profile without a resolved suite manifest.
 
 GeoJSON, CSV, and GeoPackage exports emit rows only for recorded or evaluated observations and omit uncaptured suite cases.
 

@@ -12,6 +12,8 @@ import {
   pointInGeometry
 } from './geometry.ts'
 import {
+  CURRENT_EXTRACTION_RULE_VERSION,
+  getProviderExtractionRule,
   normalizeBigDataCloudResponse,
   normalizeGeoapifyResponse,
   normalizeGoogleResponse,
@@ -303,14 +305,21 @@ async function loadImportedMap(
   const map = new Map<string, unknown>()
   if (trimmed === '') return map
 
+  const readKeyField = (value: unknown): string | null => {
+    if (typeof value === 'string') {
+      const trimmedKey = value.trim()
+      return trimmedKey === '' ? null : trimmedKey
+    }
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return String(value)
+    }
+    return null
+  }
+
   const readKey = (item: Record<string, unknown>): string | null =>
-    typeof item.caseId === 'string'
-      ? item.caseId
-      : typeof item.id === 'string'
-        ? item.id
-        : typeof item.place === 'string'
-          ? item.place
-          : null
+    readKeyField(item.caseId) ??
+    readKeyField(item.id) ??
+    readKeyField(item.place)
 
   let parsedSingle: unknown
   let isSingleJson = false
@@ -374,9 +383,8 @@ function makeNominatimProvider(options: {
       kind: options.isLocal ? 'self_hosted' : 'hosted',
       deploymentScale: options.isLocal ? 'batch_capable' : 'small_sample_only',
       configVersion: `2.0.0-zoom${options.zoom}`,
-      extractionRuleVersion: '2.3.0',
-      extractionRule:
-        'municipality=address.city|town|village|municipality|borough|city_district; locality=address.city|town|village|hamlet|suburb|municipality; street=address.road|pedestrian|footway; houseNumber=address.house_number',
+      extractionRuleVersion: CURRENT_EXTRACTION_RULE_VERSION,
+      extractionRule: getProviderExtractionRule(options.id),
       supportedTasks: isAddress ? FULL_GEOCODER_TASKS : ADMIN_AND_CITY_TASKS,
       algorithmNote: isAddress
         ? `Closest suitable OSM object at building resolution (zoom=${options.zoom}).`
@@ -416,9 +424,8 @@ function makeLocationIqProvider(options: {
       kind: 'hosted',
       deploymentScale: 'batch_capable',
       configVersion: `2.0.0-zoom${options.zoom}`,
-      extractionRuleVersion: '2.3.0',
-      extractionRule:
-        'OSM Nominatim-compatible mapping: municipality=address.city|town|village|municipality|borough|city_district; locality=address.city|town|village|hamlet|suburb|municipality; street=address.road|pedestrian|footway; houseNumber=address.house_number',
+      extractionRuleVersion: CURRENT_EXTRACTION_RULE_VERSION,
+      extractionRule: getProviderExtractionRule(options.id),
       supportedTasks: isAddress ? FULL_GEOCODER_TASKS : ADMIN_AND_CITY_TASKS,
       algorithmNote: isAddress
         ? `Hosted Nominatim-compatible reverse endpoint at building resolution (zoom=${options.zoom}).`
@@ -552,9 +559,8 @@ export function createProviderRegistry(
         kind: isLocalPhoton ? 'self_hosted' : 'hosted',
         deploymentScale: isLocalPhoton ? 'batch_capable' : 'small_sample_only',
         configVersion: '2.0.0',
-        extractionRuleVersion: '2.3.0',
-        extractionRule:
-          'municipality=properties.city (or properties.name when osm_value=city|town|village); locality=municipality; street=properties.street (or properties.name when type=street); houseNumber=properties.housenumber',
+        extractionRuleVersion: CURRENT_EXTRACTION_RULE_VERSION,
+        extractionRule: getProviderExtractionRule('photon'),
         supportedTasks: FULL_GEOCODER_TASKS,
         algorithmNote:
           'OSM-derived search index returning nearest indexed feature; city features store name in properties.name.'
@@ -582,9 +588,8 @@ export function createProviderRegistry(
         kind: 'hosted',
         deploymentScale: 'small_sample_only',
         configVersion: '2.1.0',
-        extractionRuleVersion: '2.3.0',
-        extractionRule:
-          'municipality=city; locality=locality (distinct); admin1=principalSubdivision; admin2=administrative[adminLevel=6]; admin3=most-specific administrative[adminLevel=8]; echoed query coordinates excluded from displacement',
+        extractionRuleVersion: CURRENT_EXTRACTION_RULE_VERSION,
+        extractionRule: getProviderExtractionRule('bigdatacloud'),
         supportedTasks: ADMIN_AND_CITY_TASKS,
         algorithmNote:
           'Client-side administrative locality lookup intended for current device location; top-level city field often reports metro city while locality and localityInfo.administrative hold finer municipalities.'
@@ -670,6 +675,8 @@ export function createProviderRegistry(
         kind: 'imported',
         deploymentScale: 'local',
         configVersion: '2.0.0',
+        extractionRuleVersion: CURRENT_EXTRACTION_RULE_VERSION,
+        extractionRule: getProviderExtractionRule('imported', 'imported'),
         supportedTasks: FULL_GEOCODER_TASKS,
         algorithmNote:
           'User-imported results from PostGIS, a local geocoder, or pre-captured responses.'
@@ -703,9 +710,8 @@ export function createProviderRegistry(
         kind: 'hosted',
         deploymentScale: 'batch_capable',
         configVersion: '2.0.0',
-        extractionRuleVersion: '2.3.0',
-        extractionRule:
-          'municipality=properties.name; locality=properties.name; countryCode=properties.country.code; admin1=properties.region.name',
+        extractionRuleVersion: CURRENT_EXTRACTION_RULE_VERSION,
+        extractionRule: getProviderExtractionRule('onde'),
         supportedTasks: CITY_ONLY_TASKS,
         algorithmNote:
           'City-level reverse lookup; does not support postal code, street, or address tasks.'
@@ -746,9 +752,8 @@ export function createProviderRegistry(
         kind: 'hosted',
         deploymentScale: 'batch_capable',
         configVersion: '2.0.0',
-        extractionRuleVersion: '2.3.0',
-        extractionRule:
-          'results[0] only: municipality=locality|postal_town|administrative_area_level_3; locality=locality|postal_town|sublocality_level_1|sublocality|administrative_area_level_3; street=route; houseNumber=street_number; postalCode=postal_code',
+        extractionRuleVersion: CURRENT_EXTRACTION_RULE_VERSION,
+        extractionRule: getProviderExtractionRule('google'),
         supportedTasks: FULL_GEOCODER_TASKS,
         algorithmNote: 'Google Maps Geocoding API reverse lookup.'
       },
@@ -788,9 +793,8 @@ export function createProviderRegistry(
         kind: 'hosted',
         deploymentScale: 'batch_capable',
         configVersion: '2.0.0',
-        extractionRuleVersion: '2.3.0',
-        extractionRule:
-          'municipality=context.place.name|properties.name[feature_type=place]; locality=context.locality.name|municipality; street=context.street.name|context.address.street_name|properties.name[feature_type=street]; houseNumber=context.address.address_number',
+        extractionRuleVersion: CURRENT_EXTRACTION_RULE_VERSION,
+        extractionRule: getProviderExtractionRule('mapbox'),
         supportedTasks: FULL_GEOCODER_TASKS,
         algorithmNote:
           'Mapbox Geocoding v6 reverse endpoint (omits limit when types is unset per API constraints).'
@@ -832,9 +836,8 @@ export function createProviderRegistry(
         kind: 'hosted',
         deploymentScale: 'batch_capable',
         configVersion: '2.0.0',
-        extractionRuleVersion: '2.3.0',
-        extractionRule:
-          'municipality=properties.city|town|village|municipality; locality=properties.city|town|village|suburb|district|municipality; street=properties.street; houseNumber=properties.housenumber',
+        extractionRuleVersion: CURRENT_EXTRACTION_RULE_VERSION,
+        extractionRule: getProviderExtractionRule('geoapify'),
         supportedTasks: FULL_GEOCODER_TASKS,
         algorithmNote: 'Geoapify GeoJSON reverse geocoding endpoint.'
       },

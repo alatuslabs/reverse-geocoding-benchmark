@@ -182,6 +182,9 @@ export type ProviderCapabilities = {
   readonly configVersion: string
   readonly extractionRuleVersion?: string
   readonly extractionRule?: string
+  readonly renormalized?: boolean
+  readonly effectiveExtractionRuleVersion?: string
+  readonly effectiveExtractionRule?: string
   readonly supportedTasks: readonly BenchmarkTask[]
   readonly algorithmNote: string
 }

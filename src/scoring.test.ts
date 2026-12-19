@@ -30,6 +30,7 @@ import {
   writeGeoPackageExport
 } from './gis.ts'
 import { replayArchive } from './replay.ts'
+import { formatMarkdownReport, formatTerminalReport } from './report.ts'
 import {
   citiesMatch,
   normalizePlaceName,
@@ -569,6 +570,314 @@ describe('historical suite integrity, replay fidelity, and sensitivity profile',
       correct: 0,
       falsePositive: 0
     })
+
+    const numericEmptyPayloads: readonly {
+      readonly label: string
+      readonly extra: Readonly<Record<string, unknown>>
+    }[] = [
+      { label: 'numeric-house-number', extra: { houseNumber: 181 } },
+      { label: 'numeric-postal-code', extra: { postalCode: 90401 } },
+      { label: 'numeric-provider-feature-id', extra: { providerFeatureId: 123 } },
+      { label: 'numeric-municipality', extra: { municipality: 123 } }
+    ]
+
+    for (const variant of numericEmptyPayloads) {
+      const variantPath = join(dir, `contradictory-${variant.label}.json`)
+      await writeFile(
+        variantPath,
+        JSON.stringify({
+          ...baseArchive,
+          providerRuns: [
+            {
+              provider: importedProvider,
+              records: [
+                {
+                  caseId: 'mid_atlantic',
+                  response: {
+                    status: 'empty',
+                    countryCode: null,
+                    municipality: null,
+                    locality: null,
+                    ...variant.extra
+                  }
+                }
+              ]
+            }
+          ]
+        })
+      )
+      const replayedVariant = await replayArchive({
+        archivePath: variantPath,
+        repoRoot: REPO_ROOT
+      })
+      expect(
+        replayedVariant.summaries.find(
+          (s) => s.providerId === 'imported' && s.task === 'water_uninhabited'
+        )
+      ).toMatchObject({
+        evaluated: 0,
+        malformed: 1,
+        correct: 0,
+        falsePositive: 0
+      })
+      expect(
+        replayedVariant.providerRuns[0]?.records[0]?.response.error
+      ).toBeTruthy()
+    }
+
+    const numericOkPath = join(dir, 'numeric-ok-fields.json')
+    await writeFile(
+      numericOkPath,
+      JSON.stringify({
+        ...baseArchive,
+        evaluatedTasks: ['municipality'],
+        providerRuns: [
+          {
+            provider: { ...importedProvider, supportedTasks: ['municipality'] },
+            records: [
+              {
+                caseId: 'haneda',
+                response: {
+                  status: 'ok',
+                  countryCode: 'US',
+                  municipality: 'Santa Monica',
+                  locality: 'Santa Monica',
+                  postalCode: 90401,
+                  houseNumber: 181,
+                  providerFeatureId: 123
+                }
+              },
+              {
+                caseId: 'shibuya',
+                response: {
+                  status: 'ok',
+                  countryCode: 'US',
+                  municipality: 123,
+                  locality: 'Santa Monica'
+                }
+              },
+              {
+                caseId: 'paris_cdg',
+                response: {
+                  status: 'ok',
+                  countryCode: 'US',
+                  municipality: 'Santa Monica',
+                  locality: 'Santa Monica',
+                  houseNumber: -1
+                }
+              },
+              {
+                caseId: 'newark_ewr',
+                response: {
+                  status: 'ok',
+                  countryCode: 'US',
+                  municipality: 'Santa Monica',
+                  locality: 'Santa Monica',
+                  houseNumber: ['181']
+                }
+              },
+              {
+                caseId: 'mit_cambridge',
+                response: {
+                  status: 'ok',
+                  countryCode: 'US',
+                  municipality: 'Santa Monica',
+                  locality: 'Santa Monica',
+                  returnedCoordinate: 'invalid'
+                }
+              }
+            ]
+          }
+        ]
+      })
+    )
+    const numericOkReport = await replayArchive({
+      archivePath: numericOkPath,
+      repoRoot: REPO_ROOT
+    })
+    const parsedRecords = numericOkReport.providerRuns[0]?.records ?? []
+    expect(parsedRecords.find((r) => r.caseId === 'haneda')?.response).toMatchObject({
+      status: 'ok',
+      postalCode: '90401',
+      houseNumber: '181',
+      providerFeatureId: '123'
+    })
+    for (const invalidCaseId of [
+      'shibuya',
+      'paris_cdg',
+      'newark_ewr',
+      'mit_cambridge'
+    ]) {
+      const rec = parsedRecords.find((r) => r.caseId === invalidCaseId)
+      expect(rec?.response.status).toBe('malformed')
+      expect(rec?.response.error).toBeTruthy()
+    }
+  })
+
+  test('preserves archived v2.2.0 provenance and surfaces effective v2.3.0 extraction rule on renormalized Photon replay', async () => {
+    const suite = await resolveSuite(
+      'us-ma-cambridge-somerville-addresses',
+      REPO_ROOT
+    )
+    const dir = await mkdtemp(join(tmpdir(), 'rgb-replay-provenance-'))
+    TEMP_DIRS.push(dir)
+
+    const archivedPhotonRule =
+      'municipality=properties.city (or properties.name when osm_value=city|town|village); locality=municipality; street=properties.street; houseNumber=properties.housenumber'
+
+    const v220Archive: RunArchive = {
+      schemaVersion: '2.0.0',
+      generatedAt: '2026-12-18T00:00:00.000Z',
+      scoringProfile: 'authoritative',
+      scoringSpecVersion: '2.2.0',
+      evaluatedTasks: ['address_recovery'],
+      suite: {
+        id: suite.manifest.id,
+        version: suite.manifest.version,
+        collection: suite.manifest.collection,
+        geography: suite.manifest.geography,
+        manifestSha256: suite.manifestSha256,
+        casesSha256: suite.casesSha256,
+        referenceConfigSha256: suite.referenceConfigSha256,
+        caseCount: suite.cases.length,
+        tasks: suite.manifest.tasks
+      },
+      providerRuns: [
+        {
+          provider: {
+            id: 'photon',
+            label: 'Photon (public)',
+            kind: 'hosted',
+            deploymentScale: 'small_sample_only',
+            configVersion: '2.0.0',
+            extractionRuleVersion: '2.2.0',
+            extractionRule: archivedPhotonRule,
+            supportedTasks: ['street', 'address', 'address_recovery'],
+            algorithmNote: 'test'
+          },
+          records: [
+            {
+              caseId: '3627289_25m',
+              response: {
+                status: 'ok',
+                countryCode: 'US',
+                municipality: 'Cambridge',
+                locality: 'Cambridge',
+                postalCode: '02139',
+                raw: {
+                  type: 'FeatureCollection',
+                  features: [
+                    {
+                      type: 'Feature',
+                      properties: {
+                        osm_type: 'W',
+                        osm_id: 507869712,
+                        osm_key: 'highway',
+                        osm_value: 'secondary',
+                        type: 'street',
+                        name: 'Columbia Street',
+                        city: 'Cambridge',
+                        state: 'Massachusetts',
+                        postcode: '02139',
+                        countrycode: 'US'
+                      },
+                      geometry: {
+                        type: 'Point',
+                        coordinates: [-71.0986559, 42.3655878]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          provider: {
+            id: 'cities500',
+            label: 'GeoNames cities500',
+            kind: 'offline',
+            deploymentScale: 'local',
+            configVersion: '2.0.0',
+            supportedTasks: ['country', 'municipality', 'locality'],
+            algorithmNote: 'offline nearest-neighbor'
+          },
+          records: [
+            {
+              caseId: '3627289_25m',
+              response: {
+                status: 'ok',
+                countryCode: 'US',
+                municipality: 'Cambridge',
+                locality: 'Cambridge'
+              }
+            }
+          ]
+        }
+      ]
+    }
+
+    const archivePath = join(dir, 'photon-v220.json')
+    await writeFile(archivePath, JSON.stringify(v220Archive))
+
+    const renormalizedReport = await replayArchive({
+      archivePath,
+      repoRoot: REPO_ROOT,
+      allowSuiteMismatch: true,
+      renormalizeRaw: true
+    })
+
+    const photonRun = renormalizedReport.providerRuns.find(
+      (run) => run.provider.id === 'photon'
+    )
+    expect(photonRun?.records[0]?.response.street).toBe('Columbia Street')
+    expect(photonRun?.provider.extractionRuleVersion).toBe('2.2.0')
+    expect(photonRun?.provider.extractionRule).toBe(archivedPhotonRule)
+    expect(photonRun?.provider.renormalized).toBe(true)
+    expect(photonRun?.provider.effectiveExtractionRuleVersion).toBe('2.3.0')
+    expect(photonRun?.provider.effectiveExtractionRule).toContain(
+      '(or properties.name when type=street)'
+    )
+
+    const offlineRun = renormalizedReport.providerRuns.find(
+      (run) => run.provider.id === 'cities500'
+    )
+    expect(offlineRun?.provider.renormalized).toBeUndefined()
+    expect(offlineRun?.provider.effectiveExtractionRuleVersion).toBeUndefined()
+    expect(offlineRun?.provider.effectiveExtractionRule).toBeUndefined()
+
+    const terminal = formatTerminalReport(renormalizedReport)
+    expect(terminal).toContain(
+      'Renormalized providers (archived provenance -> effective extraction rule):'
+    )
+    expect(terminal).toContain(
+      `  - photon: archived 2.2.0 (${archivedPhotonRule}) -> effective 2.3.0 (${photonRun?.provider.effectiveExtractionRule})`
+    )
+    expect(terminal).not.toContain('  - cities500:')
+
+    const markdown = formatMarkdownReport(renormalizedReport)
+    expect(markdown).toContain('- **Renormalized extraction rules:**')
+    expect(markdown).toContain(
+      `  - \`photon\`: archived \`2.2.0\` (\`${archivedPhotonRule}\`) -> effective \`2.3.0\` (\`${photonRun?.provider.effectiveExtractionRule}\`)`
+    )
+    expect(markdown).not.toContain('  - `cities500`:')
+
+    const storedReport = await replayArchive({
+      archivePath,
+      repoRoot: REPO_ROOT,
+      allowSuiteMismatch: true
+    })
+    const storedPhoton = storedReport.providerRuns.find(
+      (run) => run.provider.id === 'photon'
+    )
+    expect(storedPhoton?.records[0]?.response.street).toBeUndefined()
+    expect(storedPhoton?.provider.renormalized).toBeUndefined()
+    expect(formatTerminalReport(storedReport)).not.toContain(
+      'Renormalized providers'
+    )
+    expect(formatMarkdownReport(storedReport)).not.toContain(
+      'Renormalized extraction rules'
+    )
   })
 
   test('rejects blank latitude or longitude cells in v2 and historical CSVs instead of coercing to zero', async () => {

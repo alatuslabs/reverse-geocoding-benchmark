@@ -952,6 +952,225 @@ export function normalizeGeoapifyResponse(
   }
 }
 
+type FieldValidationResult<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: string }
+
+function validateOptionalString(
+  record: Record<string, unknown>,
+  field: string
+): FieldValidationResult<string | null> {
+  const value = record[field]
+  if (value === undefined || value === null) {
+    return { ok: true, value: null }
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    return { ok: true, value: trimmed === '' ? null : trimmed }
+  }
+  return {
+    ok: false,
+    error: `Imported record field "${field}" must be a string`
+  }
+}
+
+function validateOptionalIdentifierKey(
+  record: Record<string, unknown>,
+  field: string
+): FieldValidationResult<string | null> {
+  const value = record[field]
+  if (value === undefined || value === null) {
+    return { ok: true, value: null }
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    return { ok: true, value: trimmed === '' ? null : trimmed }
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return { ok: true, value: String(value) }
+  }
+  return {
+    ok: false,
+    error: `Imported record field "${field}" must be a string or finite number`
+  }
+}
+
+function validateOptionalNonNegativeStringOrNumber(
+  record: Record<string, unknown>,
+  field: string
+): FieldValidationResult<string | null> {
+  const value = record[field]
+  if (value === undefined || value === null) {
+    return { ok: true, value: null }
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    return { ok: true, value: trimmed === '' ? null : trimmed }
+  }
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+    return { ok: true, value: String(value) }
+  }
+  return {
+    ok: false,
+    error: `Imported record field "${field}" must be a string or non-negative finite number`
+  }
+}
+
+function validateOptionalFiniteNumber(
+  record: Record<string, unknown>,
+  field: string,
+  bounds?: { readonly min?: number; readonly max?: number }
+): FieldValidationResult<number | undefined> {
+  const value = record[field]
+  if (value === undefined || value === null) {
+    return { ok: true, value: undefined }
+  }
+  let parsed: number | undefined
+  if (typeof value === 'number') {
+    if (Number.isFinite(value)) {
+      parsed = value
+    }
+  } else if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (trimmed === '') {
+      return { ok: true, value: undefined }
+    }
+    const numeric = Number(trimmed)
+    if (Number.isFinite(numeric)) {
+      parsed = numeric
+    }
+  }
+  if (parsed === undefined) {
+    return {
+      ok: false,
+      error: `Imported record field "${field}" must be a finite number`
+    }
+  }
+  if (
+    (bounds?.min !== undefined && parsed < bounds.min) ||
+    (bounds?.max !== undefined && parsed > bounds.max)
+  ) {
+    if (bounds.min !== undefined && bounds.max !== undefined) {
+      return {
+        ok: false,
+        error: `Imported record field "${field}" must be between ${bounds.min} and ${bounds.max}`
+      }
+    }
+    return {
+      ok: false,
+      error: `Imported record field "${field}" must be >= ${bounds.min}`
+    }
+  }
+  return { ok: true, value: parsed }
+}
+
+function validateOptionalCoordinateObject(
+  record: Record<string, unknown>,
+  field: string
+): FieldValidationResult<GeoPoint | undefined> {
+  const value = record[field]
+  if (value === undefined || value === null) {
+    return { ok: true, value: undefined }
+  }
+  if (!isRecord(value)) {
+    return {
+      ok: false,
+      error: `Imported record field "${field}" must be an object with latitude and longitude`
+    }
+  }
+  const lat = validateOptionalFiniteNumber(value, 'latitude', {
+    min: -90,
+    max: 90
+  })
+  if (!lat.ok) {
+    return {
+      ok: false,
+      error: `Imported record field "${field}.latitude" must be a finite number between -90 and 90`
+    }
+  }
+  const lon = validateOptionalFiniteNumber(value, 'longitude', {
+    min: -180,
+    max: 180
+  })
+  if (!lon.ok) {
+    return {
+      ok: false,
+      error: `Imported record field "${field}.longitude" must be a finite number between -180 and 180`
+    }
+  }
+  if (lat.value === undefined || lon.value === undefined) {
+    return {
+      ok: false,
+      error: `Imported record field "${field}" must provide both latitude and longitude`
+    }
+  }
+  return {
+    ok: true,
+    value: { latitude: lat.value, longitude: lon.value }
+  }
+}
+
+function validateOptionalAdminHierarchy(
+  record: Record<string, unknown>
+): FieldValidationResult<AdminHierarchy | undefined> {
+  const value = record.adminHierarchy
+  if (value === undefined || value === null) {
+    return { ok: true, value: undefined }
+  }
+  if (!isRecord(value)) {
+    return {
+      ok: false,
+      error: 'Imported record field "adminHierarchy" must be an object'
+    }
+  }
+  const admin1 = validateOptionalString(value, 'admin1')
+  if (!admin1.ok) {
+    return {
+      ok: false,
+      error: 'Imported record field "adminHierarchy.admin1" must be a string'
+    }
+  }
+  const admin2 = validateOptionalString(value, 'admin2')
+  if (!admin2.ok) {
+    return {
+      ok: false,
+      error: 'Imported record field "adminHierarchy.admin2" must be a string'
+    }
+  }
+  const admin3 = validateOptionalString(value, 'admin3')
+  if (!admin3.ok) {
+    return {
+      ok: false,
+      error: 'Imported record field "adminHierarchy.admin3" must be a string'
+    }
+  }
+  const admin4 = validateOptionalString(value, 'admin4')
+  if (!admin4.ok) {
+    return {
+      ok: false,
+      error: 'Imported record field "adminHierarchy.admin4" must be a string'
+    }
+  }
+  const sublocality = validateOptionalString(value, 'sublocality')
+  if (!sublocality.ok) {
+    return {
+      ok: false,
+      error:
+        'Imported record field "adminHierarchy.sublocality" must be a string'
+    }
+  }
+  return {
+    ok: true,
+    value: buildAdminHierarchy({
+      admin1: admin1.value,
+      admin2: admin2.value,
+      admin3: admin3.value,
+      admin4: admin4.value,
+      sublocality: sublocality.value
+    })
+  }
+}
+
 export function normalizeImportedRecord(
   record: unknown,
   query?: GeoPoint,
@@ -965,12 +1184,281 @@ export function normalizeImportedRecord(
       sanitizedRecord
     )
   }
-  const error = asNonEmptyString(sanitizedRecord.error)
-  if (error !== null) {
-    return errorResponse('unavailable', error, sanitizedRecord)
+
+  const caseIdVal = validateOptionalIdentifierKey(sanitizedRecord, 'caseId')
+  if (!caseIdVal.ok) {
+    return errorResponse('malformed', caseIdVal.error, sanitizedRecord)
+  }
+  const idVal = validateOptionalIdentifierKey(sanitizedRecord, 'id')
+  if (!idVal.ok) {
+    return errorResponse('malformed', idVal.error, sanitizedRecord)
+  }
+  const placeVal = validateOptionalIdentifierKey(sanitizedRecord, 'place')
+  if (!placeVal.ok) {
+    return errorResponse('malformed', placeVal.error, sanitizedRecord)
   }
 
-  const rawStatus = asNonEmptyString(sanitizedRecord.status)?.toLowerCase() ?? null
+  const errorVal = validateOptionalString(sanitizedRecord, 'error')
+  if (!errorVal.ok) {
+    return errorResponse('malformed', errorVal.error, sanitizedRecord)
+  }
+  const statusVal = validateOptionalString(sanitizedRecord, 'status')
+  if (!statusVal.ok) {
+    return errorResponse('malformed', statusVal.error, sanitizedRecord)
+  }
+  const messageVal = validateOptionalString(sanitizedRecord, 'message')
+  if (!messageVal.ok) {
+    return errorResponse('malformed', messageVal.error, sanitizedRecord)
+  }
+  const noteVal = validateOptionalString(sanitizedRecord, 'note')
+  if (!noteVal.ok) {
+    return errorResponse('malformed', noteVal.error, sanitizedRecord)
+  }
+
+  const countryCodeCamel = validateOptionalString(
+    sanitizedRecord,
+    'countryCode'
+  )
+  if (!countryCodeCamel.ok) {
+    return errorResponse('malformed', countryCodeCamel.error, sanitizedRecord)
+  }
+  const countryCodeSnake = validateOptionalString(
+    sanitizedRecord,
+    'country_code'
+  )
+  if (!countryCodeSnake.ok) {
+    return errorResponse('malformed', countryCodeSnake.error, sanitizedRecord)
+  }
+  const cityVal = validateOptionalString(sanitizedRecord, 'city')
+  if (!cityVal.ok) {
+    return errorResponse('malformed', cityVal.error, sanitizedRecord)
+  }
+  const municipalityVal = validateOptionalString(
+    sanitizedRecord,
+    'municipality'
+  )
+  if (!municipalityVal.ok) {
+    return errorResponse('malformed', municipalityVal.error, sanitizedRecord)
+  }
+  const localityVal = validateOptionalString(sanitizedRecord, 'locality')
+  if (!localityVal.ok) {
+    return errorResponse('malformed', localityVal.error, sanitizedRecord)
+  }
+  const streetVal = validateOptionalString(sanitizedRecord, 'street')
+  if (!streetVal.ok) {
+    return errorResponse('malformed', streetVal.error, sanitizedRecord)
+  }
+  const formattedAddressCamel = validateOptionalString(
+    sanitizedRecord,
+    'formattedAddress'
+  )
+  if (!formattedAddressCamel.ok) {
+    return errorResponse(
+      'malformed',
+      formattedAddressCamel.error,
+      sanitizedRecord
+    )
+  }
+  const formattedAddressSnake = validateOptionalString(
+    sanitizedRecord,
+    'formatted_address'
+  )
+  if (!formattedAddressSnake.ok) {
+    return errorResponse(
+      'malformed',
+      formattedAddressSnake.error,
+      sanitizedRecord
+    )
+  }
+  const admin1Val = validateOptionalString(sanitizedRecord, 'admin1')
+  if (!admin1Val.ok) {
+    return errorResponse('malformed', admin1Val.error, sanitizedRecord)
+  }
+  const admin2Val = validateOptionalString(sanitizedRecord, 'admin2')
+  if (!admin2Val.ok) {
+    return errorResponse('malformed', admin2Val.error, sanitizedRecord)
+  }
+  const admin3Val = validateOptionalString(sanitizedRecord, 'admin3')
+  if (!admin3Val.ok) {
+    return errorResponse('malformed', admin3Val.error, sanitizedRecord)
+  }
+  const admin4Val = validateOptionalString(sanitizedRecord, 'admin4')
+  if (!admin4Val.ok) {
+    return errorResponse('malformed', admin4Val.error, sanitizedRecord)
+  }
+  const sublocalityVal = validateOptionalString(sanitizedRecord, 'sublocality')
+  if (!sublocalityVal.ok) {
+    return errorResponse('malformed', sublocalityVal.error, sanitizedRecord)
+  }
+  const nestedAdminVal = validateOptionalAdminHierarchy(sanitizedRecord)
+  if (!nestedAdminVal.ok) {
+    return errorResponse('malformed', nestedAdminVal.error, sanitizedRecord)
+  }
+  const featureTypeCamel = validateOptionalString(
+    sanitizedRecord,
+    'featureType'
+  )
+  if (!featureTypeCamel.ok) {
+    return errorResponse('malformed', featureTypeCamel.error, sanitizedRecord)
+  }
+  const featureTypeSnake = validateOptionalString(
+    sanitizedRecord,
+    'feature_type'
+  )
+  if (!featureTypeSnake.ok) {
+    return errorResponse('malformed', featureTypeSnake.error, sanitizedRecord)
+  }
+
+  const postalCodeCamel = validateOptionalNonNegativeStringOrNumber(
+    sanitizedRecord,
+    'postalCode'
+  )
+  if (!postalCodeCamel.ok) {
+    return errorResponse('malformed', postalCodeCamel.error, sanitizedRecord)
+  }
+  const postalCodeSnake = validateOptionalNonNegativeStringOrNumber(
+    sanitizedRecord,
+    'postal_code'
+  )
+  if (!postalCodeSnake.ok) {
+    return errorResponse('malformed', postalCodeSnake.error, sanitizedRecord)
+  }
+  const houseNumberCamel = validateOptionalNonNegativeStringOrNumber(
+    sanitizedRecord,
+    'houseNumber'
+  )
+  if (!houseNumberCamel.ok) {
+    return errorResponse('malformed', houseNumberCamel.error, sanitizedRecord)
+  }
+  const houseNumberSnake = validateOptionalNonNegativeStringOrNumber(
+    sanitizedRecord,
+    'house_number'
+  )
+  if (!houseNumberSnake.ok) {
+    return errorResponse('malformed', houseNumberSnake.error, sanitizedRecord)
+  }
+
+  const providerFeatureIdCamel = validateOptionalIdentifierKey(
+    sanitizedRecord,
+    'providerFeatureId'
+  )
+  if (!providerFeatureIdCamel.ok) {
+    return errorResponse(
+      'malformed',
+      providerFeatureIdCamel.error,
+      sanitizedRecord
+    )
+  }
+  const providerFeatureIdSnake = validateOptionalIdentifierKey(
+    sanitizedRecord,
+    'provider_feature_id'
+  )
+  if (!providerFeatureIdSnake.ok) {
+    return errorResponse(
+      'malformed',
+      providerFeatureIdSnake.error,
+      sanitizedRecord
+    )
+  }
+  const featureIdCamel = validateOptionalIdentifierKey(
+    sanitizedRecord,
+    'featureId'
+  )
+  if (!featureIdCamel.ok) {
+    return errorResponse('malformed', featureIdCamel.error, sanitizedRecord)
+  }
+  const featureIdSnake = validateOptionalIdentifierKey(
+    sanitizedRecord,
+    'feature_id'
+  )
+  if (!featureIdSnake.ok) {
+    return errorResponse('malformed', featureIdSnake.error, sanitizedRecord)
+  }
+
+  const retLatCamel = validateOptionalFiniteNumber(
+    sanitizedRecord,
+    'returnedLatitude',
+    { min: -90, max: 90 }
+  )
+  if (!retLatCamel.ok) {
+    return errorResponse('malformed', retLatCamel.error, sanitizedRecord)
+  }
+  const retLatSnake = validateOptionalFiniteNumber(
+    sanitizedRecord,
+    'returned_lat',
+    { min: -90, max: 90 }
+  )
+  if (!retLatSnake.ok) {
+    return errorResponse('malformed', retLatSnake.error, sanitizedRecord)
+  }
+  const retLonCamel = validateOptionalFiniteNumber(
+    sanitizedRecord,
+    'returnedLongitude',
+    { min: -180, max: 180 }
+  )
+  if (!retLonCamel.ok) {
+    return errorResponse('malformed', retLonCamel.error, sanitizedRecord)
+  }
+  const retLonSnake = validateOptionalFiniteNumber(
+    sanitizedRecord,
+    'returned_lon',
+    { min: -180, max: 180 }
+  )
+  if (!retLonSnake.ok) {
+    return errorResponse('malformed', retLonSnake.error, sanitizedRecord)
+  }
+  const displacementMCamel = validateOptionalFiniteNumber(
+    sanitizedRecord,
+    'displacementM',
+    { min: 0 }
+  )
+  if (!displacementMCamel.ok) {
+    return errorResponse('malformed', displacementMCamel.error, sanitizedRecord)
+  }
+  const displacementMSnake = validateOptionalFiniteNumber(
+    sanitizedRecord,
+    'displacement_m',
+    { min: 0 }
+  )
+  if (!displacementMSnake.ok) {
+    return errorResponse('malformed', displacementMSnake.error, sanitizedRecord)
+  }
+  const distanceKmCamel = validateOptionalFiniteNumber(
+    sanitizedRecord,
+    'distanceKm',
+    { min: 0 }
+  )
+  if (!distanceKmCamel.ok) {
+    return errorResponse('malformed', distanceKmCamel.error, sanitizedRecord)
+  }
+  const distanceKmSnake = validateOptionalFiniteNumber(
+    sanitizedRecord,
+    'distance_km',
+    { min: 0 }
+  )
+  if (!distanceKmSnake.ok) {
+    return errorResponse('malformed', distanceKmSnake.error, sanitizedRecord)
+  }
+  const returnedCoordCamel = validateOptionalCoordinateObject(
+    sanitizedRecord,
+    'returnedCoordinate'
+  )
+  if (!returnedCoordCamel.ok) {
+    return errorResponse('malformed', returnedCoordCamel.error, sanitizedRecord)
+  }
+  const returnedCoordSnake = validateOptionalCoordinateObject(
+    sanitizedRecord,
+    'returned_coordinate'
+  )
+  if (!returnedCoordSnake.ok) {
+    return errorResponse('malformed', returnedCoordSnake.error, sanitizedRecord)
+  }
+
+  if (errorVal.value !== null) {
+    return errorResponse('unavailable', errorVal.value, sanitizedRecord)
+  }
+
+  const rawStatus = statusVal.value?.toLowerCase() ?? null
   if (
     rawStatus === 'error' ||
     rawStatus === 'timeout' ||
@@ -978,8 +1466,8 @@ export function normalizeImportedRecord(
   ) {
     return errorResponse(
       'unavailable',
-      asNonEmptyString(sanitizedRecord.message) ??
-        asNonEmptyString(sanitizedRecord.note) ??
+      messageVal.value ??
+        noteVal.value ??
         `Imported record reported status "${rawStatus}"`,
       sanitizedRecord
     )
@@ -987,9 +1475,7 @@ export function normalizeImportedRecord(
   if (rawStatus === 'malformed') {
     return errorResponse(
       'malformed',
-      asNonEmptyString(sanitizedRecord.message) ??
-        asNonEmptyString(sanitizedRecord.note) ??
-        'Imported record marked malformed',
+      messageVal.value ?? noteVal.value ?? 'Imported record marked malformed',
       sanitizedRecord
     )
   }
@@ -999,9 +1485,7 @@ export function normalizeImportedRecord(
       countryCode: null,
       municipality: null,
       locality: null,
-      ...(asNonEmptyString(sanitizedRecord.note) !== null
-        ? { note: asNonEmptyString(sanitizedRecord.note) ?? undefined }
-        : {}),
+      ...(noteVal.value !== null ? { note: noteVal.value } : {}),
       raw: sanitizedRecord
     }
   }
@@ -1013,58 +1497,38 @@ export function normalizeImportedRecord(
     )
   }
 
+  const countryCodeRaw = countryCodeCamel.value ?? countryCodeSnake.value
   const countryCode =
-    asCountryCode(sanitizedRecord.countryCode) ??
-    asCountryCode(sanitizedRecord.country_code)
-  const rawCity = asNonEmptyString(sanitizedRecord.city)
-  const rawMuni = asNonEmptyString(sanitizedRecord.municipality)
-  const rawLoc = asNonEmptyString(sanitizedRecord.locality)
-  const municipality = rawMuni ?? rawCity ?? null
-  const locality = rawLoc ?? rawCity ?? null
-  const postalCode =
-    asNonEmptyString(sanitizedRecord.postalCode) ??
-    asNonEmptyString(sanitizedRecord.postal_code)
-  const street = asNonEmptyString(sanitizedRecord.street)
-  const houseNumber =
-    asNonEmptyString(sanitizedRecord.houseNumber) ??
-    asNonEmptyString(sanitizedRecord.house_number)
+    countryCodeRaw === null ? null : countryCodeRaw.toUpperCase()
+  const municipality = municipalityVal.value ?? cityVal.value ?? null
+  const locality = localityVal.value ?? cityVal.value ?? null
+  const postalCode = postalCodeCamel.value ?? postalCodeSnake.value
+  const street = streetVal.value
+  const houseNumber = houseNumberCamel.value ?? houseNumberSnake.value
   const formattedAddress =
-    asNonEmptyString(sanitizedRecord.formattedAddress) ??
-    asNonEmptyString(sanitizedRecord.formatted_address)
+    formattedAddressCamel.value ?? formattedAddressSnake.value
   const adminHierarchy = buildAdminHierarchy({
-    admin1: asNonEmptyString(sanitizedRecord.admin1),
-    admin2: asNonEmptyString(sanitizedRecord.admin2),
-    admin3: asNonEmptyString(sanitizedRecord.admin3),
-    admin4: asNonEmptyString(sanitizedRecord.admin4),
-    sublocality: asNonEmptyString(sanitizedRecord.sublocality)
+    admin1: admin1Val.value ?? nestedAdminVal.value?.admin1,
+    admin2: admin2Val.value ?? nestedAdminVal.value?.admin2,
+    admin3: admin3Val.value ?? nestedAdminVal.value?.admin3,
+    admin4: admin4Val.value ?? nestedAdminVal.value?.admin4,
+    sublocality: sublocalityVal.value ?? nestedAdminVal.value?.sublocality
   })
 
-  const featureType =
-    asNonEmptyString(sanitizedRecord.featureType) ??
-    asNonEmptyString(sanitizedRecord.feature_type)
+  const featureType = featureTypeCamel.value ?? featureTypeSnake.value
   const providerFeatureId =
-    asNonEmptyString(sanitizedRecord.providerFeatureId) ??
-    asNonEmptyString(sanitizedRecord.provider_feature_id) ??
-    asNonEmptyString(sanitizedRecord.featureId) ??
-    asNonEmptyString(sanitizedRecord.feature_id)
+    providerFeatureIdCamel.value ??
+    providerFeatureIdSnake.value ??
+    featureIdCamel.value ??
+    featureIdSnake.value
 
-  const rawCoordObj = isRecord(sanitizedRecord.returnedCoordinate)
-    ? sanitizedRecord.returnedCoordinate
-    : isRecord(sanitizedRecord.returned_coordinate)
-      ? sanitizedRecord.returned_coordinate
-      : undefined
-  const retLat =
-    asFiniteNumber(
-      sanitizedRecord.returnedLatitude ?? sanitizedRecord.returned_lat
-    ) ?? asFiniteNumber(rawCoordObj?.latitude)
-  const retLon =
-    asFiniteNumber(
-      sanitizedRecord.returnedLongitude ?? sanitizedRecord.returned_lon
-    ) ?? asFiniteNumber(rawCoordObj?.longitude)
-  const returned =
-    retLat !== undefined && retLon !== undefined
-      ? { latitude: retLat, longitude: retLon }
-      : undefined
+  const returnedCoord = returnedCoordCamel.value ?? returnedCoordSnake.value
+  const retLatFlat = retLatCamel.value ?? retLatSnake.value
+  const retLonFlat = retLonCamel.value ?? retLonSnake.value
+  const retLat = retLatFlat ?? returnedCoord?.latitude
+  const retLon = retLonFlat ?? returnedCoord?.longitude
+  const displacementM = displacementMCamel.value ?? displacementMSnake.value
+  const distanceKm = distanceKmCamel.value ?? distanceKmSnake.value
 
   const hasAnyGeoField =
     countryCode !== null ||
@@ -1079,13 +1543,9 @@ export function normalizeImportedRecord(
   const hasCoordinateOrFeatureMeta =
     retLat !== undefined ||
     retLon !== undefined ||
-    rawCoordObj !== undefined ||
-    asFiniteNumber(
-      sanitizedRecord.displacementM ?? sanitizedRecord.displacement_m
-    ) !== undefined ||
-    asFiniteNumber(
-      sanitizedRecord.distanceKm ?? sanitizedRecord.distance_km
-    ) !== undefined ||
+    returnedCoord !== undefined ||
+    displacementM !== undefined ||
+    distanceKm !== undefined ||
     featureType !== null ||
     providerFeatureId !== null
 
@@ -1097,9 +1557,17 @@ export function normalizeImportedRecord(
         sanitizedRecord
       )
     }
-    return emptyResponse(
-      sanitizedRecord,
-      asNonEmptyString(sanitizedRecord.note) ?? undefined
+    return emptyResponse(sanitizedRecord, noteVal.value ?? undefined)
+  }
+
+  if (
+    (retLatFlat !== undefined) !== (retLonFlat !== undefined) ||
+    (retLat !== undefined) !== (retLon !== undefined)
+  ) {
+    return errorResponse(
+      'malformed',
+      'Imported record must provide both returnedLatitude and returnedLongitude when returning coordinates',
+      sanitizedRecord
     )
   }
 
@@ -1111,6 +1579,13 @@ export function normalizeImportedRecord(
     )
   }
 
+  const returned =
+    retLat !== undefined && retLon !== undefined
+      ? { latitude: retLat, longitude: retLon }
+      : undefined
+  const displacement = withDisplacement(query, returned)
+  const resolvedDisplacementM = displacement.displacementM ?? displacementM
+
   return {
     status: 'ok',
     countryCode,
@@ -1121,13 +1596,55 @@ export function normalizeImportedRecord(
     ...(street !== null ? { street } : {}),
     ...(houseNumber !== null ? { houseNumber } : {}),
     ...(formattedAddress !== null ? { formattedAddress } : {}),
-    ...withDisplacement(query, returned),
+    ...(displacement.returnedCoordinate !== undefined
+      ? { returnedCoordinate: displacement.returnedCoordinate }
+      : {}),
+    ...(resolvedDisplacementM !== undefined
+      ? { displacementM: resolvedDisplacementM }
+      : {}),
+    ...(distanceKm !== undefined ? { distanceKm } : {}),
     ...(featureType !== null ? { featureType } : {}),
     ...(providerFeatureId !== null ? { providerFeatureId } : {}),
-    ...(asNonEmptyString(sanitizedRecord.note) !== null
-      ? { note: asNonEmptyString(sanitizedRecord.note) ?? undefined }
-      : {}),
+    ...(noteVal.value !== null ? { note: noteVal.value } : {}),
     raw: sanitizedRecord
+  }
+}
+
+export const CURRENT_EXTRACTION_RULE_VERSION = '2.3.0'
+
+const IMPORTED_EXTRACTION_RULE =
+  'municipality=municipality|city; locality=locality|city; postalCode=postalCode|postal_code (string|number); street=street; houseNumber=houseNumber|house_number (string|number); strict field-type validation'
+
+export function getProviderExtractionRule(
+  providerId: string,
+  providerKind?: ProviderKind
+): string | undefined {
+  switch (providerId) {
+    case 'nominatim':
+    case 'nominatim-address':
+      return 'municipality=address.city|town|village|municipality|borough|city_district; locality=address.city|town|village|hamlet|suburb|municipality; street=address.road|pedestrian|footway; houseNumber=address.house_number'
+    case 'locationiq':
+    case 'locationiq-address':
+      return 'OSM Nominatim-compatible mapping: municipality=address.city|town|village|municipality|borough|city_district; locality=address.city|town|village|hamlet|suburb|municipality; street=address.road|pedestrian|footway; houseNumber=address.house_number'
+    case 'photon':
+      return 'municipality=properties.city (or properties.name when osm_value=city|town|village); locality=municipality; street=properties.street (or properties.name when type=street); houseNumber=properties.housenumber'
+    case 'bigdatacloud':
+      return 'municipality=city; locality=locality (distinct); admin1=principalSubdivision; admin2=administrative[adminLevel=6]; admin3=most-specific administrative[adminLevel=8]; echoed query coordinates excluded from displacement'
+    case 'onde':
+      return 'municipality=properties.name; locality=properties.name; countryCode=properties.country.code; admin1=properties.region.name'
+    case 'google':
+      return 'results[0] only: municipality=locality|postal_town|administrative_area_level_3; locality=locality|postal_town|sublocality_level_1|sublocality|administrative_area_level_3; street=route; houseNumber=street_number; postalCode=postal_code'
+    case 'mapbox':
+      return 'municipality=context.place.name|properties.name[feature_type=place]; locality=context.locality.name|municipality; street=context.street.name|context.address.street_name|properties.name[feature_type=street]; houseNumber=context.address.address_number'
+    case 'geoapify':
+      return 'municipality=properties.city|town|village|municipality; locality=properties.city|town|village|suburb|district|municipality; street=properties.street; houseNumber=properties.housenumber'
+    case 'imported':
+      return IMPORTED_EXTRACTION_RULE
+    default:
+      if (providerKind === 'imported') {
+        return IMPORTED_EXTRACTION_RULE
+      }
+      return undefined
   }
 }
 

@@ -1,6 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { normalizeRawByProviderId } from './normalize.ts'
+import {
+  CURRENT_EXTRACTION_RULE_VERSION,
+  getProviderExtractionRule,
+  normalizeRawByProviderId
+} from './normalize.ts'
 import { evaluateRunArchive } from './scoring.ts'
 import {
   applyScoringProfile,
@@ -9,10 +13,12 @@ import {
   sha256Hex
 } from './suites.ts'
 import {
+  type AdminHierarchy,
   BENCHMARK_TASKS,
   type BenchmarkCase,
   type BenchmarkTask,
   type EvaluationReport,
+  type GeoPoint,
   type LoadedSuite,
   type NormalizedResponse,
   type ProviderCapabilities,
@@ -60,6 +66,335 @@ function asString(value: unknown): string | null {
 
 function asNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+type ParsedField<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: string }
+
+const EMPTY_CONTRADICTION_FIELDS = [
+  'countryCode',
+  'municipality',
+  'locality',
+  'adminHierarchy',
+  'postalCode',
+  'street',
+  'houseNumber',
+  'formattedAddress',
+  'returnedCoordinate',
+  'displacementM',
+  'distanceKm',
+  'featureType',
+  'providerFeatureId'
+] as const
+
+function isPresentNonEmptyValue(value: unknown): boolean {
+  if (value === undefined || value === null) return false
+  if (typeof value === 'string') return value.trim() !== ''
+  return true
+}
+
+function parseOptionalString(
+  value: unknown,
+  fieldName: string
+): ParsedField<string | null> {
+  if (value === undefined || value === null) {
+    return { ok: true, value: null }
+  }
+  if (typeof value !== 'string') {
+    return {
+      ok: false,
+      error: `Archived response field "${fieldName}" must be a string or null`
+    }
+  }
+  const trimmed = value.trim()
+  return { ok: true, value: trimmed === '' ? null : trimmed }
+}
+
+function parseOptionalNonNegativeStringOrNumber(
+  value: unknown,
+  fieldName: string
+): ParsedField<string | null> {
+  if (value === undefined || value === null) {
+    return { ok: true, value: null }
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    return { ok: true, value: trimmed === '' ? null : trimmed }
+  }
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+    return { ok: true, value: String(value) }
+  }
+  return {
+    ok: false,
+    error: `Archived response field "${fieldName}" must be a string, non-negative finite number, or null`
+  }
+}
+
+function parseOptionalStringOrFiniteNumber(
+  value: unknown,
+  fieldName: string
+): ParsedField<string | null> {
+  if (value === undefined || value === null) {
+    return { ok: true, value: null }
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    return { ok: true, value: trimmed === '' ? null : trimmed }
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return { ok: true, value: String(value) }
+  }
+  return {
+    ok: false,
+    error: `Archived response field "${fieldName}" must be a string, finite number, or null`
+  }
+}
+
+function parseOptionalNonNegativeNumber(
+  value: unknown,
+  fieldName: string
+): ParsedField<number | undefined> {
+  if (value === undefined || value === null) {
+    return { ok: true, value: undefined }
+  }
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+    return { ok: true, value }
+  }
+  return {
+    ok: false,
+    error: `Archived response field "${fieldName}" must be a non-negative finite number`
+  }
+}
+
+function parseOptionalAdminHierarchy(
+  value: unknown
+): ParsedField<AdminHierarchy | undefined> {
+  if (value === undefined || value === null) {
+    return { ok: true, value: undefined }
+  }
+  if (!isRecord(value)) {
+    return {
+      ok: false,
+      error: 'Archived response field "adminHierarchy" must be an object'
+    }
+  }
+  const admin1 = parseOptionalString(value.admin1, 'adminHierarchy.admin1')
+  if (!admin1.ok) return admin1
+  const admin2 = parseOptionalString(value.admin2, 'adminHierarchy.admin2')
+  if (!admin2.ok) return admin2
+  const admin3 = parseOptionalString(value.admin3, 'adminHierarchy.admin3')
+  if (!admin3.ok) return admin3
+  const admin4 = parseOptionalString(value.admin4, 'adminHierarchy.admin4')
+  if (!admin4.ok) return admin4
+  const sublocality = parseOptionalString(
+    value.sublocality,
+    'adminHierarchy.sublocality'
+  )
+  if (!sublocality.ok) return sublocality
+
+  const out: {
+    admin1?: string
+    admin2?: string
+    admin3?: string
+    admin4?: string
+    sublocality?: string
+  } = {}
+  if (admin1.value !== null) out.admin1 = admin1.value
+  if (admin2.value !== null) out.admin2 = admin2.value
+  if (admin3.value !== null) out.admin3 = admin3.value
+  if (admin4.value !== null) out.admin4 = admin4.value
+  if (sublocality.value !== null) out.sublocality = sublocality.value
+  return { ok: true, value: Object.keys(out).length > 0 ? out : undefined }
+}
+
+function parseOptionalCoordinate(
+  value: unknown
+): ParsedField<GeoPoint | undefined> {
+  if (value === undefined || value === null) {
+    return { ok: true, value: undefined }
+  }
+  if (!isRecord(value)) {
+    return {
+      ok: false,
+      error:
+        'Archived response field "returnedCoordinate" must be an object with finite latitude and longitude'
+    }
+  }
+  const lat = asNumber(value.latitude)
+  const lon = asNumber(value.longitude)
+  if (
+    lat === undefined ||
+    lon === undefined ||
+    lat < -90 ||
+    lat > 90 ||
+    lon < -180 ||
+    lon > 180
+  ) {
+    return {
+      ok: false,
+      error:
+        'Archived response field "returnedCoordinate" must contain valid latitude (-90..90) and longitude (-180..180)'
+    }
+  }
+  return { ok: true, value: { latitude: lat, longitude: lon } }
+}
+
+function malformedArchivedResponse(
+  error: string,
+  latencyMs: number | undefined,
+  raw: unknown
+): NormalizedResponse {
+  return {
+    status: 'malformed',
+    countryCode: null,
+    municipality: null,
+    locality: null,
+    error,
+    ...(latencyMs !== undefined ? { latencyMs } : {}),
+    ...(raw !== undefined ? { raw } : {})
+  }
+}
+
+function parseV2Response(r: Record<string, unknown>): NormalizedResponse {
+  const latencyMs = asNumber(r.latencyMs)
+  const note = asString(r.note)
+  const error = asString(r.error)
+
+  if (!isResponseStatus(r.status)) {
+    return malformedArchivedResponse(
+      error ?? `Archived record has invalid status "${String(r.status)}"`,
+      latencyMs,
+      r.raw
+    )
+  }
+
+  const status: ResponseStatus = r.status
+
+  if (
+    status === 'empty' &&
+    EMPTY_CONTRADICTION_FIELDS.some((field) =>
+      isPresentNonEmptyValue(r[field])
+    )
+  ) {
+    return malformedArchivedResponse(
+      'Archived record declared status "empty" alongside geographic, coordinate, or feature metadata',
+      latencyMs,
+      r.raw
+    )
+  }
+
+  const countryCode = parseOptionalString(r.countryCode, 'countryCode')
+  if (!countryCode.ok) {
+    return malformedArchivedResponse(countryCode.error, latencyMs, r.raw)
+  }
+  const municipality = parseOptionalString(r.municipality, 'municipality')
+  if (!municipality.ok) {
+    return malformedArchivedResponse(municipality.error, latencyMs, r.raw)
+  }
+  const locality = parseOptionalString(r.locality, 'locality')
+  if (!locality.ok) {
+    return malformedArchivedResponse(locality.error, latencyMs, r.raw)
+  }
+  const postalCode = parseOptionalNonNegativeStringOrNumber(
+    r.postalCode,
+    'postalCode'
+  )
+  if (!postalCode.ok) {
+    return malformedArchivedResponse(postalCode.error, latencyMs, r.raw)
+  }
+  const street = parseOptionalString(r.street, 'street')
+  if (!street.ok) {
+    return malformedArchivedResponse(street.error, latencyMs, r.raw)
+  }
+  const houseNumber = parseOptionalNonNegativeStringOrNumber(
+    r.houseNumber,
+    'houseNumber'
+  )
+  if (!houseNumber.ok) {
+    return malformedArchivedResponse(houseNumber.error, latencyMs, r.raw)
+  }
+  const formattedAddress = parseOptionalString(
+    r.formattedAddress,
+    'formattedAddress'
+  )
+  if (!formattedAddress.ok) {
+    return malformedArchivedResponse(formattedAddress.error, latencyMs, r.raw)
+  }
+  const adminHierarchy = parseOptionalAdminHierarchy(r.adminHierarchy)
+  if (!adminHierarchy.ok) {
+    return malformedArchivedResponse(adminHierarchy.error, latencyMs, r.raw)
+  }
+  const returnedCoordinate = parseOptionalCoordinate(r.returnedCoordinate)
+  if (!returnedCoordinate.ok) {
+    return malformedArchivedResponse(returnedCoordinate.error, latencyMs, r.raw)
+  }
+  const displacementM = parseOptionalNonNegativeNumber(
+    r.displacementM,
+    'displacementM'
+  )
+  if (!displacementM.ok) {
+    return malformedArchivedResponse(displacementM.error, latencyMs, r.raw)
+  }
+  const distanceKm = parseOptionalNonNegativeNumber(r.distanceKm, 'distanceKm')
+  if (!distanceKm.ok) {
+    return malformedArchivedResponse(distanceKm.error, latencyMs, r.raw)
+  }
+  const featureType = parseOptionalString(r.featureType, 'featureType')
+  if (!featureType.ok) {
+    return malformedArchivedResponse(featureType.error, latencyMs, r.raw)
+  }
+  const providerFeatureId = parseOptionalStringOrFiniteNumber(
+    r.providerFeatureId,
+    'providerFeatureId'
+  )
+  if (!providerFeatureId.ok) {
+    return malformedArchivedResponse(providerFeatureId.error, latencyMs, r.raw)
+  }
+  if (
+    r.coordinatesEchoed !== undefined &&
+    r.coordinatesEchoed !== null &&
+    typeof r.coordinatesEchoed !== 'boolean'
+  ) {
+    return malformedArchivedResponse(
+      'Archived response field "coordinatesEchoed" must be a boolean',
+      latencyMs,
+      r.raw
+    )
+  }
+
+  return {
+    status,
+    countryCode:
+      countryCode.value !== null ? countryCode.value.toUpperCase() : null,
+    municipality: municipality.value,
+    locality: locality.value,
+    ...(adminHierarchy.value !== undefined
+      ? { adminHierarchy: adminHierarchy.value }
+      : {}),
+    ...(postalCode.value !== null ? { postalCode: postalCode.value } : {}),
+    ...(street.value !== null ? { street: street.value } : {}),
+    ...(houseNumber.value !== null ? { houseNumber: houseNumber.value } : {}),
+    ...(formattedAddress.value !== null
+      ? { formattedAddress: formattedAddress.value }
+      : {}),
+    ...(returnedCoordinate.value !== undefined
+      ? { returnedCoordinate: returnedCoordinate.value }
+      : {}),
+    ...(r.coordinatesEchoed === true ? { coordinatesEchoed: true } : {}),
+    ...(displacementM.value !== undefined
+      ? { displacementM: displacementM.value }
+      : {}),
+    ...(distanceKm.value !== undefined ? { distanceKm: distanceKm.value } : {}),
+    ...(featureType.value !== null ? { featureType: featureType.value } : {}),
+    ...(providerFeatureId.value !== null
+      ? { providerFeatureId: providerFeatureId.value }
+      : {}),
+    ...(note !== null ? { note } : {}),
+    ...(error !== null ? { error } : {}),
+    ...(latencyMs !== undefined ? { latencyMs } : {}),
+    ...(r.raw !== undefined ? { raw: r.raw } : {})
+  }
 }
 
 const LEGACY_PROVIDER_TASKS: Readonly<Record<string, readonly BenchmarkTask[]>> = {
@@ -284,6 +619,19 @@ function parseV2ProviderRuns(
       ...(asString(prov.extractionRule) !== null
         ? { extractionRule: asString(prov.extractionRule) ?? undefined }
         : {}),
+      ...(prov.renormalized === true ? { renormalized: true } : {}),
+      ...(asString(prov.effectiveExtractionRuleVersion) !== null
+        ? {
+            effectiveExtractionRuleVersion:
+              asString(prov.effectiveExtractionRuleVersion) ?? undefined
+          }
+        : {}),
+      ...(asString(prov.effectiveExtractionRule) !== null
+        ? {
+            effectiveExtractionRule:
+              asString(prov.effectiveExtractionRule) ?? undefined
+          }
+        : {}),
       supportedTasks,
       algorithmNote: asString(prov.algorithmNote) ?? ''
     }
@@ -293,108 +641,7 @@ function parseV2ProviderRuns(
       if (!isRecord(recRaw) || !isRecord(recRaw.response)) continue
       const caseId = asString(recRaw.caseId)
       if (caseId === null) continue
-      const r = recRaw.response
-      const status: ResponseStatus = isResponseStatus(r.status)
-        ? r.status
-        : 'malformed'
-      const countryCode = asString(r.countryCode)?.toUpperCase() ?? null
-      const municipality = asString(r.municipality)
-      const locality = asString(r.locality)
-      const postalCode = asString(r.postalCode)
-      const street = asString(r.street)
-      const houseNumber = asString(r.houseNumber)
-      const formattedAddress = asString(r.formattedAddress)
-      const adminRaw = isRecord(r.adminHierarchy) ? r.adminHierarchy : undefined
-      const admin1 = adminRaw !== undefined ? asString(adminRaw.admin1) : null
-      const admin2 = adminRaw !== undefined ? asString(adminRaw.admin2) : null
-      const admin3 = adminRaw !== undefined ? asString(adminRaw.admin3) : null
-      const admin4 = adminRaw !== undefined ? asString(adminRaw.admin4) : null
-      const sublocality =
-        adminRaw !== undefined ? asString(adminRaw.sublocality) : null
-      const hasAdmin =
-        admin1 !== null ||
-        admin2 !== null ||
-        admin3 !== null ||
-        admin4 !== null ||
-        sublocality !== null
-      const coordRaw = isRecord(r.returnedCoordinate)
-        ? r.returnedCoordinate
-        : undefined
-      const retLat =
-        coordRaw !== undefined ? asNumber(coordRaw.latitude) : undefined
-      const retLon =
-        coordRaw !== undefined ? asNumber(coordRaw.longitude) : undefined
-      const displacementM = asNumber(r.displacementM)
-      const distanceKm = asNumber(r.distanceKm)
-      const featureType = asString(r.featureType)
-      const providerFeatureId = asString(r.providerFeatureId)
-      const note = asString(r.note)
-      const error = asString(r.error)
-      const latencyMs = asNumber(r.latencyMs)
-
-      const hasContradictoryEmptyPayload =
-        status === 'empty' &&
-        (countryCode !== null ||
-          municipality !== null ||
-          locality !== null ||
-          hasAdmin ||
-          postalCode !== null ||
-          street !== null ||
-          houseNumber !== null ||
-          formattedAddress !== null ||
-          retLat !== undefined ||
-          retLon !== undefined ||
-          coordRaw !== undefined ||
-          displacementM !== undefined ||
-          distanceKm !== undefined ||
-          featureType !== null ||
-          providerFeatureId !== null)
-
-      const response: NormalizedResponse = hasContradictoryEmptyPayload
-        ? {
-            status: 'malformed',
-            countryCode: null,
-            municipality: null,
-            locality: null,
-            error:
-              'Archived record declared status "empty" alongside geographic, coordinate, or feature metadata',
-            ...(latencyMs !== undefined ? { latencyMs } : {}),
-            ...(r.raw !== undefined ? { raw: r.raw } : {})
-          }
-        : {
-            status,
-            countryCode,
-            municipality,
-            locality,
-            ...(hasAdmin
-              ? {
-                  adminHierarchy: {
-                    ...(admin1 !== null ? { admin1 } : {}),
-                    ...(admin2 !== null ? { admin2 } : {}),
-                    ...(admin3 !== null ? { admin3 } : {}),
-                    ...(admin4 !== null ? { admin4 } : {}),
-                    ...(sublocality !== null ? { sublocality } : {})
-                  }
-                }
-              : {}),
-            ...(postalCode !== null ? { postalCode } : {}),
-            ...(street !== null ? { street } : {}),
-            ...(houseNumber !== null ? { houseNumber } : {}),
-            ...(formattedAddress !== null ? { formattedAddress } : {}),
-            ...(retLat !== undefined && retLon !== undefined
-              ? { returnedCoordinate: { latitude: retLat, longitude: retLon } }
-              : {}),
-            ...(r.coordinatesEchoed === true ? { coordinatesEchoed: true } : {}),
-            ...(displacementM !== undefined ? { displacementM } : {}),
-            ...(distanceKm !== undefined ? { distanceKm } : {}),
-            ...(featureType !== null ? { featureType } : {}),
-            ...(providerFeatureId !== null ? { providerFeatureId } : {}),
-            ...(note !== null ? { note } : {}),
-            ...(error !== null ? { error } : {}),
-            ...(latencyMs !== undefined ? { latencyMs } : {}),
-            ...(r.raw !== undefined ? { raw: r.raw } : {})
-          }
-      records.push({ caseId, response })
+      records.push({ caseId, response: parseV2Response(recRaw.response) })
     }
 
     const datasetMeta: Record<string, string | number> | undefined = isRecord(
@@ -609,9 +856,9 @@ export async function replayArchive(options: {
   let providerRuns = archive.providerRuns
 
   if (options.renormalizeRaw === true) {
-    providerRuns = archive.providerRuns.map((run) => ({
-      ...run,
-      records: run.records.map((record) => {
+    providerRuns = archive.providerRuns.map((run) => {
+      let didRenormalize = false
+      const records = run.records.map((record) => {
         if (record.response.raw === undefined) return record
         const item = caseById.get(record.caseId)
         const query =
@@ -626,6 +873,7 @@ export async function replayArchive(options: {
           run.provider.kind
         )
         if (renormalized === null) return record
+        didRenormalize = true
         return {
           caseId: record.caseId,
           response: {
@@ -636,7 +884,28 @@ export async function replayArchive(options: {
           }
         }
       })
-    }))
+
+      if (!didRenormalize) {
+        return run
+      }
+
+      const effectiveRule = getProviderExtractionRule(
+        run.provider.id,
+        run.provider.kind
+      )
+      return {
+        ...run,
+        provider: {
+          ...run.provider,
+          renormalized: true,
+          effectiveExtractionRuleVersion: CURRENT_EXTRACTION_RULE_VERSION,
+          ...(effectiveRule !== undefined
+            ? { effectiveExtractionRule: effectiveRule }
+            : {})
+        },
+        records
+      }
+    })
   }
 
   const effectiveSuite: RunArchive['suite'] =

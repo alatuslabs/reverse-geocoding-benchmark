@@ -67,6 +67,20 @@ export function formatTerminalReport(report: EvaluationReport): string {
     'Note: Results are reported per task with no universal aggregate leaderboard.'
   )
 
+  const renormalizedRuns = report.providerRuns.filter(
+    (run) => run.provider.renormalized === true
+  )
+  if (renormalizedRuns.length > 0) {
+    lines.push(
+      'Renormalized providers (archived provenance -> effective extraction rule):'
+    )
+    for (const run of renormalizedRuns) {
+      lines.push(
+        `  - ${run.provider.id}: archived ${run.provider.extractionRuleVersion ?? 'unspecified'}${run.provider.extractionRule !== undefined ? ` (${run.provider.extractionRule})` : ''} -> effective ${run.provider.effectiveExtractionRuleVersion ?? report.scoringSpecVersion}${run.provider.effectiveExtractionRule !== undefined ? ` (${run.provider.effectiveExtractionRule})` : ''}`
+      )
+    }
+  }
+
   for (const task of report.tasks) {
     const taskSummaries = report.summaries.filter((s) => s.task === task)
     if (taskSummaries.length === 0) continue
@@ -208,6 +222,17 @@ export function formatMarkdownReport(report: EvaluationReport): string {
     `- **Scoring profile:** \`${report.scoringProfile}\` (spec ${report.scoringSpecVersion})`
   )
   lines.push(`- **Cases SHA-256:** \`${report.suite.casesSha256.slice(0, 12)}\``)
+  const renormalizedRuns = report.providerRuns.filter(
+    (run) => run.provider.renormalized === true
+  )
+  if (renormalizedRuns.length > 0) {
+    lines.push('- **Renormalized extraction rules:**')
+    for (const run of renormalizedRuns) {
+      lines.push(
+        `  - \`${run.provider.id}\`: archived \`${run.provider.extractionRuleVersion ?? 'unspecified'}\`${run.provider.extractionRule !== undefined ? ` (\`${run.provider.extractionRule}\`)` : ''} -> effective \`${run.provider.effectiveExtractionRuleVersion ?? report.scoringSpecVersion}\`${run.provider.effectiveExtractionRule !== undefined ? ` (\`${run.provider.effectiveExtractionRule}\`)` : ''}`
+      )
+    }
+  }
   lines.push('')
   lines.push(
     'Results are published separately per task. Availability errors and unsupported tasks are never counted as geographic misses.'

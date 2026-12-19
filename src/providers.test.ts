@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import {
+  CURRENT_EXTRACTION_RULE_VERSION,
+  getProviderExtractionRule,
   normalizeBigDataCloudResponse,
   normalizeGeoapifyResponse,
   normalizeGoogleResponse,
@@ -19,6 +21,7 @@ import {
   redactUrlSecrets
 } from './providers.ts'
 import { scoreCaseForTask } from './scoring.ts'
+import { loadSuiteFromManifest } from './suites.ts'
 import type { BenchmarkCase } from './types.ts'
 
 const ORIGINAL_FETCH = globalThis.fetch
@@ -388,6 +391,21 @@ describe('open-water false-pass regressions', () => {
         caseId: 'mid_atlantic',
         status: 'empty',
         providerFeatureId: 'city_42'
+      },
+      {
+        caseId: 'mid_atlantic',
+        status: 'empty',
+        houseNumber: 181
+      },
+      {
+        caseId: 'mid_atlantic',
+        status: 'empty',
+        postalCode: 90401
+      },
+      {
+        caseId: 'mid_atlantic',
+        status: 'empty',
+        providerFeatureId: 123
       }
     ]
 
@@ -857,6 +875,254 @@ describe('provider request construction and structured normalization', () => {
       houseNumber: '77'
     })
     expect((await imported.lookup(30, -40, 'ocean_point')).status).toBe('empty')
+  })
+
+  test('imported records normalize numeric houseNumber, postalCode, providerFeatureId, and numeric caseId without dropping addresses', async () => {
+    const suitePath = resolve(
+      import.meta.dir,
+      '../suites/us-ma-cambridge-somerville-addresses/suite.json'
+    )
+    const suite = await loadSuiteFromManifest(suitePath)
+    const zeroMeterCases = suite.cases.filter(
+      (item) => item.perturbationDistanceM === 0
+    )
+    expect(zeroMeterCases).toHaveLength(12)
+
+    const dir = await mkdtemp(join(tmpdir(), 'rgb-imported-numeric-'))
+    TEMP_DIRS.push(dir)
+
+    const stringRecords: Record<string, unknown>[] = []
+    const numericRecords: Record<string, unknown>[] = []
+    const numericKeyedRecords: Record<string, unknown>[] = []
+
+    for (const [index, item] of zeroMeterCases.entries()) {
+      const candidate = item.expected.validAddresses?.[0]
+      if (candidate === undefined) {
+        throw new Error(`Expected valid address candidate for ${item.id}`)
+      }
+      const numericHouse = Number(candidate.houseNumber)
+      if (!Number.isInteger(numericHouse)) {
+        throw new Error(
+          `Expected integer house number for ${item.id}, got "${candidate.houseNumber}"`
+        )
+      }
+
+      stringRecords.push({
+        caseId: item.id,
+        countryCode: item.expected.countryCode,
+        municipality: item.expected.municipality,
+        postalCode: item.expected.postalCode,
+        street: candidate.street,
+        houseNumber: candidate.houseNumber,
+        providerFeatureId: String(index + 1)
+      })
+      numericRecords.push({
+        caseId: item.id,
+        countryCode: item.expected.countryCode,
+        municipality: item.expected.municipality,
+        postalCode: 90401,
+        street: candidate.street,
+        houseNumber: numericHouse,
+        providerFeatureId: index + 1
+      })
+      numericKeyedRecords.push({
+        caseId: 3627289 + index,
+        countryCode: item.expected.countryCode,
+        municipality: item.expected.municipality,
+        postalCode: 90401,
+        street: candidate.street,
+        houseNumber: numericHouse,
+        providerFeatureId: 3627289 + index
+      })
+    }
+
+    const stringImportPath = join(dir, 'ma-string.json')
+    const numericImportPath = join(dir, 'ma-numeric.json')
+    const numericKeyJsonlPath = join(dir, 'ma-numeric-keys.jsonl')
+    await writeFile(stringImportPath, JSON.stringify(stringRecords))
+    await writeFile(numericImportPath, JSON.stringify(numericRecords))
+    await writeFile(
+      numericKeyJsonlPath,
+      numericKeyedRecords.map((row) => JSON.stringify(row)).join('\n')
+    )
+
+    const stringProvider = getProvider(
+      createProviderRegistry({ cacheDir: '.cache', importFile: stringImportPath }),
+      'imported'
+    )
+    const numericProvider = getProvider(
+      createProviderRegistry({ cacheDir: '.cache', importFile: numericImportPath }),
+      'imported'
+    )
+    const numericKeyProvider = getProvider(
+      createProviderRegistry({
+        cacheDir: '.cache',
+        importFile: numericKeyJsonlPath
+      }),
+      'imported'
+    )
+
+    expect(numericProvider.capabilities.extractionRuleVersion).toBe(
+      CURRENT_EXTRACTION_RULE_VERSION
+    )
+    expect(numericProvider.capabilities.extractionRule).toBe(
+      getProviderExtractionRule('imported', 'imported')
+    )
+
+    let stringCorrect = 0
+    let stringAbstentions = 0
+    let numericCorrect = 0
+    let numericAbstentions = 0
+
+    for (const [index, item] of zeroMeterCases.entries()) {
+      const expectedHouse = item.expected.validAddresses?.[0]?.houseNumber
+      const stringRes = await stringProvider.lookup(
+        item.latitude,
+        item.longitude,
+        item.id
+      )
+      const numericRes = await numericProvider.lookup(
+        item.latitude,
+        item.longitude,
+        item.id
+      )
+
+      expect(stringRes.status).toBe('ok')
+      expect(numericRes.status).toBe('ok')
+      expect(numericRes.houseNumber).toBe(expectedHouse)
+      expect(numericRes.postalCode).toBe('90401')
+      expect(numericRes.providerFeatureId).toBe(String(index + 1))
+
+      const stringScore = scoreCaseForTask(item, stringRes, 'address', true)
+      const numericScore = scoreCaseForTask(item, numericRes, 'address', true)
+      if (stringScore.outcome === 'correct') stringCorrect += 1
+      if (stringScore.outcome === 'abstention') stringAbstentions += 1
+      if (numericScore.outcome === 'correct') numericCorrect += 1
+      if (numericScore.outcome === 'abstention') numericAbstentions += 1
+    }
+
+    expect(stringCorrect).toBe(12)
+    expect(stringAbstentions).toBe(0)
+    expect(numericCorrect).toBe(12)
+    expect(numericAbstentions).toBe(0)
+
+    const firstCase = zeroMeterCases[0]
+    if (firstCase === undefined) {
+      throw new Error('Expected first 0m MassGIS case')
+    }
+    const firstNumericKeyRes = await numericKeyProvider.lookup(
+      firstCase.latitude,
+      firstCase.longitude,
+      '3627289'
+    )
+    expect(firstNumericKeyRes.status).toBe('ok')
+    expect(firstNumericKeyRes.houseNumber).toBe('181')
+    expect(firstNumericKeyRes.postalCode).toBe('90401')
+    expect(firstNumericKeyRes.providerFeatureId).toBe('3627289')
+  })
+
+  test('rejects invalid field types and incomplete coordinates on imported records as malformed', () => {
+    const invalidCases: readonly {
+      readonly payload: Record<string, unknown>
+      readonly expectedError: string
+    }[] = [
+      {
+        payload: { municipality: 123, countryCode: 'US' },
+        expectedError: 'Imported record field "municipality" must be a string'
+      },
+      {
+        payload: {
+          houseNumber: -5,
+          street: 'Main St',
+          municipality: 'Cambridge',
+          countryCode: 'US'
+        },
+        expectedError:
+          'Imported record field "houseNumber" must be a string or non-negative finite number'
+      },
+      {
+        payload: {
+          houseNumber: ['181'],
+          street: 'Main St',
+          municipality: 'Cambridge',
+          countryCode: 'US'
+        },
+        expectedError:
+          'Imported record field "houseNumber" must be a string or non-negative finite number'
+      },
+      {
+        payload: {
+          houseNumber: '181',
+          house_number: -1,
+          street: 'Main St',
+          municipality: 'Cambridge',
+          countryCode: 'US'
+        },
+        expectedError:
+          'Imported record field "house_number" must be a string or non-negative finite number'
+      },
+      {
+        payload: {
+          returnedLatitude: 'north',
+          returnedLongitude: -71.09,
+          municipality: 'Cambridge',
+          countryCode: 'US'
+        },
+        expectedError:
+          'Imported record field "returnedLatitude" must be a finite number'
+      },
+      {
+        payload: {
+          returnedLatitude: 42.36,
+          municipality: 'Cambridge',
+          countryCode: 'US'
+        },
+        expectedError:
+          'Imported record must provide both returnedLatitude and returnedLongitude when returning coordinates'
+      },
+      {
+        payload: {
+          status: 200,
+          municipality: 'Cambridge',
+          countryCode: 'US'
+        },
+        expectedError: 'Imported record field "status" must be a string'
+      },
+      {
+        payload: {
+          returnedLatitude: 95,
+          returnedLongitude: -71.09,
+          municipality: 'Cambridge',
+          countryCode: 'US'
+        },
+        expectedError:
+          'Imported record field "returnedLatitude" must be between -90 and 90'
+      },
+      {
+        payload: {
+          returnedCoordinate: { latitude: 42.36 },
+          municipality: 'Cambridge',
+          countryCode: 'US'
+        },
+        expectedError:
+          'Imported record field "returnedCoordinate" must provide both latitude and longitude'
+      },
+      {
+        payload: {
+          adminHierarchy: { admin1: 42 },
+          municipality: 'Cambridge',
+          countryCode: 'US'
+        },
+        expectedError:
+          'Imported record field "adminHierarchy.admin1" must be a string'
+      }
+    ]
+
+    for (const { payload, expectedError } of invalidCases) {
+      const result = normalizeImportedRecord(payload)
+      expect(result.status).toBe('malformed')
+      expect(result.error).toBe(expectedError)
+    }
   })
 
   test('redacts URL API secrets in helper and fetch failures and strips directory paths from dataset metadata', async () => {
