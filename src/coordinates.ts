@@ -88,6 +88,9 @@ export function parseCsv(text: string): string[][] {
 }
 
 function parseFiniteNumber(raw: string, label: string): number {
+  if (raw.trim() === '') {
+    throw new Error(`Invalid number for ${label}: "${raw}"`)
+  }
   const value = Number(raw)
   if (!Number.isFinite(value)) {
     throw new Error(`Invalid number for ${label}: "${raw}"`)

@@ -1,13 +1,15 @@
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
-import type { LookupResult } from './scoring.ts'
+import { haversineKm, haversineMeters } from './geometry.ts'
+import { sha256Hex } from './suites.ts'
+import type { NormalizedResponse } from './types.ts'
+
+export { haversineKm }
 
 export const GEONAMES_CITIES500_URL =
   'https://download.geonames.org/export/dump/cities500.zip'
 
-const EARTH_RADIUS_KM = 6371.0088
-const DEG_TO_RAD = Math.PI / 180
 const EOCD_SIGNATURE = 0x06054b50
 const CENTRAL_DIR_SIGNATURE = 0x02014b50
 const LOCAL_HEADER_SIGNATURE = 0x04034b50
@@ -15,6 +17,7 @@ const COMPRESSION_STORED = 0
 const COMPRESSION_DEFLATE = 8
 
 export type GeoNamesPlace = {
+  readonly id: string
   readonly name: string
   readonly latitude: number
   readonly longitude: number
@@ -23,27 +26,21 @@ export type GeoNamesPlace = {
   readonly population: number
 }
 
-export function haversineKm(
-  lat1: number,
-  lon1: number,
-  lat2: number,
-  lon2: number
-): number {
-  const dLat = (lat2 - lat1) * DEG_TO_RAD
-  const dLon = (lon2 - lon1) * DEG_TO_RAD
-  const rLat1 = lat1 * DEG_TO_RAD
-  const rLat2 = lat2 * DEG_TO_RAD
-  const sinLat = Math.sin(dLat / 2)
-  const sinLon = Math.sin(dLon / 2)
-  const a = sinLat * sinLat + Math.cos(rLat1) * Math.cos(rLat2) * sinLon * sinLon
-  return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(a)))
+export type LoadedGeoNamesDataset = {
+  readonly places: readonly GeoNamesPlace[]
+  readonly sourcePath: string
+  readonly sha256: string
+  readonly isPinnedFile: boolean
 }
 
 /**
  * Extracts a single named entry from a standard ZIP archive using the
  * Central Directory so archives with streaming data descriptors work cleanly.
  */
-export function extractZipEntry(archive: Uint8Array, targetName: string): Uint8Array {
+export function extractZipEntry(
+  archive: Uint8Array,
+  targetName?: string
+): { readonly name: string; readonly bytes: Uint8Array } {
   const view = new DataView(
     archive.buffer,
     archive.byteOffset,
@@ -82,30 +79,41 @@ export function extractZipEntry(archive: Uint8Array, targetName: string): Uint8A
       archive.subarray(cursor + 46, cursor + 46 + fileNameLength)
     )
 
-    if (fileName === targetName) {
+    const matches =
+      targetName !== undefined
+        ? fileName === targetName
+        : fileName.endsWith('.txt') && !fileName.startsWith('readme')
+
+    if (matches) {
       if (view.getUint32(localHeaderOffset, true) !== LOCAL_HEADER_SIGNATURE) {
-        throw new Error(`Invalid ZIP local header for ${targetName}`)
+        throw new Error(`Invalid ZIP local header for ${fileName}`)
       }
       const localNameLength = view.getUint16(localHeaderOffset + 26, true)
       const localExtraLength = view.getUint16(localHeaderOffset + 28, true)
-      const dataStart = localHeaderOffset + 30 + localNameLength + localExtraLength
+      const dataStart =
+        localHeaderOffset + 30 + localNameLength + localExtraLength
       const compressed = archive.subarray(dataStart, dataStart + compressedSize)
 
       if (compressionMethod === COMPRESSION_STORED) {
-        return compressed
+        return { name: fileName, bytes: compressed }
       }
       if (compressionMethod === COMPRESSION_DEFLATE) {
-        return new Uint8Array(inflateRawSync(compressed))
+        return {
+          name: fileName,
+          bytes: new Uint8Array(inflateRawSync(compressed))
+        }
       }
       throw new Error(
-        `Unsupported ZIP compression method ${compressionMethod} for ${targetName}`
+        `Unsupported ZIP compression method ${compressionMethod} for ${fileName}`
       )
     }
 
     cursor += 46 + fileNameLength + extraLength + commentLength
   }
 
-  throw new Error(`Entry "${targetName}" not found in ZIP archive`)
+  throw new Error(
+    `Entry "${targetName ?? '*.txt'}" not found in ZIP archive`
+  )
 }
 
 export function parseGeoNamesTsv(text: string): GeoNamesPlace[] {
@@ -115,6 +123,7 @@ export function parseGeoNamesTsv(text: string): GeoNamesPlace[] {
   for (const line of lines) {
     if (line === '') continue
     const cols = line.split('\t')
+    const id = cols[0]
     const name = cols[1]
     const latRaw = cols[4]
     const lonRaw = cols[5]
@@ -123,6 +132,7 @@ export function parseGeoNamesTsv(text: string): GeoNamesPlace[] {
     const popRaw = cols[14]
 
     if (
+      id === undefined ||
       name === undefined ||
       latRaw === undefined ||
       lonRaw === undefined ||
@@ -133,19 +143,24 @@ export function parseGeoNamesTsv(text: string): GeoNamesPlace[] {
       continue
     }
 
+    if (latRaw.trim() === '' || lonRaw.trim() === '') {
+      continue
+    }
+
     const latitude = Number(latRaw)
     const longitude = Number(lonRaw)
-    const population = Number(popRaw)
+    const population = popRaw.trim() === '' ? 0 : Number(popRaw)
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
       continue
     }
 
     places.push({
+      id,
       name,
       latitude,
       longitude,
       featureCode,
-      countryCode,
+      countryCode: countryCode.toUpperCase(),
       population: Number.isFinite(population) ? population : 0
     })
   }
@@ -162,23 +177,45 @@ async function fileExists(path: string): Promise<boolean> {
   }
 }
 
-export async function loadGeoNamesPlaces(
-  cacheDir: string,
-  userAgent: string
-): Promise<readonly GeoNamesPlace[]> {
-  const txtPath = join(cacheDir, 'cities500.txt')
-  if (await fileExists(txtPath)) {
-    return parseGeoNamesTsv(await readFile(txtPath, 'utf8'))
+export async function loadGeoNamesDataset(options: {
+  readonly cacheDir: string
+  readonly userAgent: string
+  readonly pinnedFile?: string
+}): Promise<LoadedGeoNamesDataset> {
+  if (options.pinnedFile !== undefined) {
+    const absPath = resolve(options.pinnedFile)
+    const rawBytes = new Uint8Array(await readFile(absPath))
+    const textBytes = absPath.endsWith('.zip')
+      ? extractZipEntry(rawBytes).bytes
+      : rawBytes
+    const text = new TextDecoder('utf-8').decode(textBytes)
+    return {
+      places: parseGeoNamesTsv(text),
+      sourcePath: absPath,
+      sha256: sha256Hex(textBytes),
+      isPinnedFile: true
+    }
   }
 
-  const zipPath = join(cacheDir, 'cities500.zip')
+  const txtPath = join(options.cacheDir, 'cities500.txt')
+  if (await fileExists(txtPath)) {
+    const bytes = new Uint8Array(await readFile(txtPath))
+    return {
+      places: parseGeoNamesTsv(new TextDecoder('utf-8').decode(bytes)),
+      sourcePath: txtPath,
+      sha256: sha256Hex(bytes),
+      isPinnedFile: false
+    }
+  }
+
+  const zipPath = join(options.cacheDir, 'cities500.zip')
   let archiveBytes: Uint8Array
   if (await fileExists(zipPath)) {
     archiveBytes = new Uint8Array(await readFile(zipPath))
   } else {
-    await mkdir(cacheDir, { recursive: true })
+    await mkdir(options.cacheDir, { recursive: true })
     const response = await fetch(GEONAMES_CITIES500_URL, {
-      headers: { 'User-Agent': userAgent }
+      headers: { 'User-Agent': options.userAgent }
     })
     if (!response.ok) {
       throw new Error(
@@ -189,40 +226,64 @@ export async function loadGeoNamesPlaces(
     await writeFile(zipPath, archiveBytes)
   }
 
-  const extracted = extractZipEntry(archiveBytes, 'cities500.txt')
+  const extracted = extractZipEntry(archiveBytes, 'cities500.txt').bytes
   await writeFile(txtPath, extracted)
-  return parseGeoNamesTsv(new TextDecoder('utf-8').decode(extracted))
+  return {
+    places: parseGeoNamesTsv(new TextDecoder('utf-8').decode(extracted)),
+    sourcePath: txtPath,
+    sha256: sha256Hex(extracted),
+    isPinnedFile: false
+  }
 }
 
 export function findNearestPlace(
   places: readonly GeoNamesPlace[],
   latitude: number,
-  longitude: number
-): LookupResult {
+  longitude: number,
+  filterCountryCode?: string
+): NormalizedResponse {
   let best: GeoNamesPlace | undefined
-  let bestDistance = Number.POSITIVE_INFINITY
+  let bestDistanceM = Number.POSITIVE_INFINITY
+  const targetCountry = filterCountryCode?.toUpperCase()
 
   for (const place of places) {
-    const distance = haversineKm(
+    if (targetCountry !== undefined && place.countryCode !== targetCountry) {
+      continue
+    }
+    const distanceM = haversineMeters(
       latitude,
       longitude,
       place.latitude,
       place.longitude
     )
-    if (distance < bestDistance) {
-      bestDistance = distance
+    if (distanceM < bestDistanceM) {
+      bestDistanceM = distanceM
       best = place
     }
   }
 
   if (best === undefined) {
-    return { city: null, countryCode: null }
+    return {
+      status: 'empty',
+      countryCode: null,
+      municipality: null,
+      locality: null
+    }
   }
 
   return {
-    city: best.name,
+    status: 'ok',
     countryCode: best.countryCode,
-    distanceKm: Math.round(bestDistance * 10) / 10,
+    municipality: best.name,
+    locality: best.name,
+    returnedCoordinate: {
+      latitude: best.latitude,
+      longitude: best.longitude
+    },
+    displacementM: Math.round(bestDistanceM),
+    distanceKm: Math.round((bestDistanceM / 1000) * 10) / 10,
+    featureType: best.featureCode,
+    providerFeatureId: `geonames:${best.id}`,
     note: `${best.featureCode}, pop ${best.population.toLocaleString('en-US')}`
   }
 }
