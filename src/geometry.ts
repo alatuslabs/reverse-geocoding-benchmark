@@ -287,6 +287,116 @@ export function distanceToGeometryBoundaryMeters(
   return minDistance
 }
 
+export type SharedBoundarySubsegment = {
+  readonly startLat: number
+  readonly startLon: number
+  readonly endLat: number
+  readonly endLon: number
+  readonly midLat: number
+  readonly midLon: number
+  readonly lengthM: number
+}
+
+/**
+ * Finds the longest sub-segment of edge (a -> b) that coincides with an edge of `other`
+ * within `toleranceM` along its full overlap length. Rejects single-vertex point contacts
+ * and gapped polygons.
+ */
+export function findSharedBoundarySubsegment(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+  other: PolygonGeometry,
+  toleranceM: number,
+  minOverlapM: number
+): SharedBoundarySubsegment | null {
+  const refLat = (lat1 + lat2) / 2
+  const refLon = (lon1 + lon2) / 2
+  const cosLat = Math.cos(refLat * DEG_TO_RAD)
+  const metersPerDegLat = EARTH_RADIUS_M * DEG_TO_RAD
+  const metersPerDegLon = metersPerDegLat * cosLat
+
+  const toLocal = (lat: number, lon: number): [number, number] => [
+    (lon - refLon) * metersPerDegLon,
+    (lat - refLat) * metersPerDegLat
+  ]
+
+  const [ax, ay] = toLocal(lat1, lon1)
+  const [bx, by] = toLocal(lat2, lon2)
+  const dx = bx - ax
+  const dy = by - ay
+  const segLen = Math.hypot(dx, dy)
+  if (segLen < minOverlapM) return null
+
+  const ux = dx / segLen
+  const uy = dy / segLen
+
+  let best: SharedBoundarySubsegment | null = null
+  const polygons =
+    other.type === 'Polygon' ? [other.coordinates] : other.coordinates
+
+  for (const polygon of polygons) {
+    for (const ring of polygon) {
+      for (let i = 0; i < ring.length - 1; i++) {
+        const c = ring[i]
+        const d = ring[i + 1]
+        if (c === undefined || d === undefined) continue
+        const [cx, cy] = toLocal(c[1], c[0])
+        const [dx2, dy2] = toLocal(d[1], d[0])
+        const tc = (cx - ax) * ux + (cy - ay) * uy
+        const td = (dx2 - ax) * ux + (dy2 - ay) * uy
+        const t0 = Math.max(0, Math.min(tc, td))
+        const t1 = Math.min(segLen, Math.max(tc, td))
+        const overlapLen = t1 - t0
+        if (overlapLen < minOverlapM) continue
+
+        // Verify both endpoints of the overlapping sub-segment lie within toleranceM of edge (c -> d).
+        const startRatio = t0 / segLen
+        const endRatio = t1 / segLen
+        const sLat = lat1 + (lat2 - lat1) * startRatio
+        const sLon = lon1 + (lon2 - lon1) * startRatio
+        const eLat = lat1 + (lat2 - lat1) * endRatio
+        const eLon = lon1 + (lon2 - lon1) * endRatio
+
+        const startDist = distancePointToSegmentMeters(
+          sLat,
+          sLon,
+          c[1],
+          c[0],
+          d[1],
+          d[0]
+        )
+        if (startDist > toleranceM) continue
+
+        const endDist = distancePointToSegmentMeters(
+          eLat,
+          eLon,
+          c[1],
+          c[0],
+          d[1],
+          d[0]
+        )
+        if (endDist > toleranceM) continue
+
+        if (best === null || overlapLen > best.lengthM) {
+          best = {
+            startLat: sLat,
+            startLon: sLon,
+            endLat: eLat,
+            endLon: eLon,
+            midLat: (sLat + eLat) / 2,
+            midLon: (sLon + eLon) / 2,
+            lengthM: overlapLen
+          }
+        }
+      }
+    }
+  }
+
+  return best
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

@@ -1,0 +1,2163 @@
+{
+  "schemaVersion": "2.0.0",
+  "generatedAt": "2026-12-19T01:46:09.739Z",
+  "scoringProfile": "authoritative",
+  "scoringSpecVersion": "2.1.0",
+  "evaluatedTasks": [
+    "country",
+    "municipality",
+    "postal_code",
+    "street",
+    "address",
+    "address_recovery"
+  ],
+  "suite": {
+    "id": "us-ma-cambridge-somerville-addresses",
+    "version": "1.0.0",
+    "collection": "adversarial",
+    "geography": "us-ma-cambridge-somerville",
+    "manifestSha256": "952ef0e84e1d4afb78324e9836129887654d85853be3b15b7422889ec1edffea",
+    "casesSha256": "d81edece743098721392d090724210c4eced1c5f5a0782461036e216dc78ca20",
+    "referenceConfigSha256": "166e8a9c18ef6f9119d127fa7c6cdc86d1fa7197ee9e6ea0b298a48fe3c6418f",
+    "caseCount": 24,
+    "tasks": [
+      "country",
+      "municipality",
+      "postal_code",
+      "street",
+      "address",
+      "address_recovery"
+    ]
+  },
+  "providerRuns": [
+    {
+      "provider": {
+        "id": "nominatim-address",
+        "label": "OSM Nominatim (public, zoom=18)",
+        "kind": "hosted",
+        "deploymentScale": "small_sample_only",
+        "configVersion": "2.0.0-zoom18",
+        "extractionRuleVersion": "2.1.0",
+        "extractionRule": "municipality=address.city|town|village|municipality|borough|city_district|state; locality=address.city|town|village|hamlet|suburb; street=address.road; houseNumber=address.house_number",
+        "supportedTasks": [
+          "country",
+          "admin_hierarchy",
+          "municipality",
+          "locality",
+          "postal_code",
+          "street",
+          "address",
+          "address_recovery",
+          "water_uninhabited"
+        ],
+        "algorithmNote": "Closest suitable OSM object at building resolution (zoom=18)."
+      },
+      "records": [
+        {
+          "caseId": "3210062_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Somerville",
+            "locality": "Somerville",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "Prospect Hill"
+            },
+            "postalCode": "02143",
+            "street": "Washington Street",
+            "houseNumber": "181",
+            "formattedAddress": "Union Square Apartments, 181, Washington Street, Prospect Hill, Somerville, Middlesex County, Massachusetts, 02143, United States",
+            "returnedCoordinate": {
+              "latitude": 42.3800886,
+              "longitude": -71.0910467
+            },
+            "displacementM": 16,
+            "featureType": "building",
+            "providerFeatureId": "osm:way/1182624924",
+            "note": "name: Union Square Apartments",
+            "raw": {
+              "place_id": 364239946,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 1182624924,
+              "lat": "42.3800886",
+              "lon": "-71.0910467",
+              "category": "building",
+              "type": "apartments",
+              "place_rank": 30,
+              "importance": 0.00006054245822838205,
+              "addresstype": "building",
+              "name": "Union Square Apartments",
+              "display_name": "Union Square Apartments, 181, Washington Street, Prospect Hill, Somerville, Middlesex County, Massachusetts, 02143, United States",
+              "address": {
+                "building": "Union Square Apartments",
+                "house_number": "181",
+                "road": "Washington Street",
+                "neighbourhood": "Prospect Hill",
+                "city": "Somerville",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02143",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3798164",
+                "42.3803288",
+                "-71.0913356",
+                "-71.0908401"
+              ]
+            },
+            "latencyMs": 148
+          }
+        },
+        {
+          "caseId": "3210062_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Somerville",
+            "locality": "Somerville",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "Prospect Hill"
+            },
+            "postalCode": "02143",
+            "street": "Boston Street",
+            "houseNumber": "3",
+            "formattedAddress": "3, Boston Street, Prospect Hill, Somerville, Middlesex County, Massachusetts, 02143, United States",
+            "returnedCoordinate": {
+              "latitude": 42.3803392,
+              "longitude": -71.0905754
+            },
+            "displacementM": 27,
+            "featureType": "building",
+            "providerFeatureId": "osm:way/29537862",
+            "raw": {
+              "place_id": 358063137,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 29537862,
+              "lat": "42.3803392",
+              "lon": "-71.0905754",
+              "category": "building",
+              "type": "yes",
+              "place_rank": 30,
+              "importance": 0.00006054245822838205,
+              "addresstype": "building",
+              "name": "",
+              "display_name": "3, Boston Street, Prospect Hill, Somerville, Middlesex County, Massachusetts, 02143, United States",
+              "address": {
+                "house_number": "3",
+                "road": "Boston Street",
+                "neighbourhood": "Prospect Hill",
+                "city": "Somerville",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02143",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3802457",
+                "42.3804248",
+                "-71.0906724",
+                "-71.0904625"
+              ]
+            },
+            "latencyMs": 648
+          }
+        },
+        {
+          "caseId": "3620324_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "Mid-Cambridge"
+            },
+            "postalCode": "02318",
+            "street": "Prescott Street",
+            "houseNumber": "2",
+            "formattedAddress": "Hurlbut Hall, 2, Prescott Street, Mid-Cambridge, Cambridge, Middlesex County, Massachusetts, 02318, United States",
+            "returnedCoordinate": {
+              "latitude": 42.3721394,
+              "longitude": -71.113952
+            },
+            "displacementM": 12,
+            "featureType": "building",
+            "providerFeatureId": "osm:way/29530807",
+            "note": "name: Hurlbut Hall",
+            "raw": {
+              "place_id": 361121938,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 29530807,
+              "lat": "42.3721394",
+              "lon": "-71.1139520",
+              "category": "building",
+              "type": "dormitory",
+              "place_rank": 30,
+              "importance": 0.00007142824444948528,
+              "addresstype": "building",
+              "name": "Hurlbut Hall",
+              "display_name": "Hurlbut Hall, 2, Prescott Street, Mid-Cambridge, Cambridge, Middlesex County, Massachusetts, 02318, United States",
+              "address": {
+                "building": "Hurlbut Hall",
+                "house_number": "2",
+                "road": "Prescott Street",
+                "suburb": "Mid-Cambridge",
+                "city": "Cambridge",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02318",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3720227",
+                "42.3722732",
+                "-71.1141336",
+                "-71.1137399"
+              ]
+            },
+            "latencyMs": 57
+          }
+        },
+        {
+          "caseId": "3620324_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "Mid-Cambridge"
+            },
+            "postalCode": "02318",
+            "street": "Harvard Street",
+            "formattedAddress": "Harvard Street, Mid-Cambridge, Cambridge, Middlesex County, Massachusetts, 02318, United States",
+            "returnedCoordinate": {
+              "latitude": 42.3722928,
+              "longitude": -71.1136776
+            },
+            "displacementM": 4,
+            "featureType": "amenity",
+            "providerFeatureId": "osm:node/14338890025",
+            "raw": {
+              "place_id": 432215289,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "node",
+              "osm_id": 14338890025,
+              "lat": "42.3722928",
+              "lon": "-71.1136776",
+              "category": "amenity",
+              "type": "bicycle_parking",
+              "place_rank": 30,
+              "importance": 0.00007142824444948528,
+              "addresstype": "amenity",
+              "name": "",
+              "display_name": "Harvard Street, Mid-Cambridge, Cambridge, Middlesex County, Massachusetts, 02318, United States",
+              "address": {
+                "road": "Harvard Street",
+                "suburb": "Mid-Cambridge",
+                "city": "Cambridge",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02318",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3722428",
+                "42.3723428",
+                "-71.1137276",
+                "-71.1136276"
+              ]
+            },
+            "latencyMs": 627
+          }
+        },
+        {
+          "caseId": "3619138_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "Neighborhood Nine"
+            },
+            "postalCode": "02140",
+            "street": "Vincent Street",
+            "houseNumber": "23;25",
+            "formattedAddress": "23;25, Vincent Street, Avon Hill, Neighborhood Nine, Cambridge, Middlesex County, Massachusetts, 02140, United States",
+            "returnedCoordinate": {
+              "latitude": 42.3877933,
+              "longitude": -71.1257345
+            },
+            "displacementM": 0,
+            "featureType": "building",
+            "providerFeatureId": "osm:way/29577544",
+            "raw": {
+              "place_id": 362370080,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 29577544,
+              "lat": "42.3877933",
+              "lon": "-71.1257345",
+              "category": "building",
+              "type": "yes",
+              "place_rank": 30,
+              "importance": 0.00007142824444948528,
+              "addresstype": "building",
+              "name": "",
+              "display_name": "23;25, Vincent Street, Avon Hill, Neighborhood Nine, Cambridge, Middlesex County, Massachusetts, 02140, United States",
+              "address": {
+                "house_number": "23;25",
+                "road": "Vincent Street",
+                "neighbourhood": "Avon Hill",
+                "suburb": "Neighborhood Nine",
+                "city": "Cambridge",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02140",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3877121",
+                "42.3878745",
+                "-71.1258449",
+                "-71.1256240"
+              ]
+            },
+            "latencyMs": 48
+          }
+        },
+        {
+          "caseId": "3619138_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "Neighborhood Nine"
+            },
+            "postalCode": "02140",
+            "street": "Walden Street",
+            "houseNumber": "97;97-R",
+            "formattedAddress": "97;97-R, Walden Street, Avon Hill, Neighborhood Nine, Cambridge, Middlesex County, Massachusetts, 02140, United States",
+            "returnedCoordinate": {
+              "latitude": 42.388064,
+              "longitude": -71.1259436
+            },
+            "displacementM": 16,
+            "featureType": "building",
+            "providerFeatureId": "osm:way/29819956",
+            "raw": {
+              "place_id": 361745903,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 29819956,
+              "lat": "42.3880640",
+              "lon": "-71.1259436",
+              "category": "building",
+              "type": "yes",
+              "place_rank": 30,
+              "importance": 0.00007142824444948528,
+              "addresstype": "building",
+              "name": "",
+              "display_name": "97;97-R, Walden Street, Avon Hill, Neighborhood Nine, Cambridge, Middlesex County, Massachusetts, 02140, United States",
+              "address": {
+                "house_number": "97;97-R",
+                "road": "Walden Street",
+                "neighbourhood": "Avon Hill",
+                "suburb": "Neighborhood Nine",
+                "city": "Cambridge",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02140",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3879912",
+                "42.3881367",
+                "-71.1260406",
+                "-71.1258466"
+              ]
+            },
+            "latencyMs": 303
+          }
+        },
+        {
+          "caseId": "3624989_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "Neighborhood Nine"
+            },
+            "postalCode": "02138",
+            "street": "New Street",
+            "formattedAddress": "New Street, Fresh Pond Mall, Neighborhood Nine, Cambridge, Middlesex County, Massachusetts, 02138, United States",
+            "returnedCoordinate": {
+              "latitude": 42.3876088,
+              "longitude": -71.1405807
+            },
+            "displacementM": 5,
+            "featureType": "amenity",
+            "providerFeatureId": "osm:way/1033555526",
+            "raw": {
+              "place_id": 361650690,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 1033555526,
+              "lat": "42.3876088",
+              "lon": "-71.1405807",
+              "category": "amenity",
+              "type": "parking",
+              "place_rank": 30,
+              "importance": 0.00007142824444948528,
+              "addresstype": "amenity",
+              "name": "",
+              "display_name": "New Street, Fresh Pond Mall, Neighborhood Nine, Cambridge, Middlesex County, Massachusetts, 02138, United States",
+              "address": {
+                "road": "New Street",
+                "retail": "Fresh Pond Mall",
+                "suburb": "Neighborhood Nine",
+                "city": "Cambridge",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02138",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3874694",
+                "42.3878478",
+                "-71.1408724",
+                "-71.1402506"
+              ]
+            },
+            "latencyMs": 49
+          }
+        },
+        {
+          "caseId": "3624989_25m",
+          "response": {
+            "status": "unavailable",
+            "countryCode": null,
+            "municipality": null,
+            "locality": null,
+            "error": "HTTP 629"
+          }
+        },
+        {
+          "caseId": "3616534_0m",
+          "response": {
+            "status": "unavailable",
+            "countryCode": null,
+            "municipality": null,
+            "locality": null,
+            "error": "HTTP 629"
+          }
+        },
+        {
+          "caseId": "3616534_25m",
+          "response": {
+            "status": "unavailable",
+            "countryCode": null,
+            "municipality": null,
+            "locality": null,
+            "error": "HTTP 629"
+          }
+        },
+        {
+          "caseId": "3627289_0m",
+          "response": {
+            "status": "unavailable",
+            "countryCode": null,
+            "municipality": null,
+            "locality": null,
+            "error": "HTTP 629"
+          }
+        },
+        {
+          "caseId": "3627289_25m",
+          "response": {
+            "status": "unavailable",
+            "countryCode": null,
+            "municipality": null,
+            "locality": null,
+            "error": "HTTP 629"
+          }
+        },
+        {
+          "caseId": "3617249_0m",
+          "response": {
+            "status": "unavailable",
+            "countryCode": null,
+            "municipality": null,
+            "locality": null,
+            "error": "HTTP 629"
+          }
+        },
+        {
+          "caseId": "3617249_25m",
+          "response": {
+            "status": "unavailable",
+            "countryCode": null,
+            "municipality": null,
+            "locality": null,
+            "error": "HTTP 629"
+          }
+        },
+        {
+          "caseId": "3629339_0m",
+          "response": {
+            "status": "unavailable",
+            "countryCode": null,
+            "municipality": null,
+            "locality": null,
+            "error": "HTTP 629"
+          }
+        },
+        {
+          "caseId": "3629339_25m",
+          "response": {
+            "status": "unavailable",
+            "countryCode": null,
+            "municipality": null,
+            "locality": null,
+            "error": "HTTP 629"
+          }
+        },
+        {
+          "caseId": "3621784_0m",
+          "response": {
+            "status": "unavailable",
+            "countryCode": null,
+            "municipality": null,
+            "locality": null,
+            "error": "HTTP 629"
+          }
+        },
+        {
+          "caseId": "3621784_25m",
+          "response": {
+            "status": "unavailable",
+            "countryCode": null,
+            "municipality": null,
+            "locality": null,
+            "error": "HTTP 629"
+          }
+        },
+        {
+          "caseId": "3617887_0m",
+          "response": {
+            "status": "unavailable",
+            "countryCode": null,
+            "municipality": null,
+            "locality": null,
+            "error": "HTTP 629"
+          }
+        },
+        {
+          "caseId": "3617887_25m",
+          "response": {
+            "status": "unavailable",
+            "countryCode": null,
+            "municipality": null,
+            "locality": null,
+            "error": "HTTP 629"
+          }
+        },
+        {
+          "caseId": "3613541_0m",
+          "response": {
+            "status": "unavailable",
+            "countryCode": null,
+            "municipality": null,
+            "locality": null,
+            "error": "HTTP 629"
+          }
+        },
+        {
+          "caseId": "3613541_25m",
+          "response": {
+            "status": "unavailable",
+            "countryCode": null,
+            "municipality": null,
+            "locality": null,
+            "error": "HTTP 629"
+          }
+        },
+        {
+          "caseId": "3621954_0m",
+          "response": {
+            "status": "unavailable",
+            "countryCode": null,
+            "municipality": null,
+            "locality": null,
+            "error": "HTTP 629"
+          }
+        },
+        {
+          "caseId": "3621954_25m",
+          "response": {
+            "status": "unavailable",
+            "countryCode": null,
+            "municipality": null,
+            "locality": null,
+            "error": "HTTP 629"
+          }
+        }
+      ]
+    },
+    {
+      "provider": {
+        "id": "photon",
+        "label": "Photon (public)",
+        "kind": "hosted",
+        "deploymentScale": "small_sample_only",
+        "configVersion": "2.0.0",
+        "extractionRuleVersion": "2.1.0",
+        "extractionRule": "municipality=properties.city (or properties.name when osm_value=city|town|village); street=properties.street; houseNumber=properties.housenumber",
+        "supportedTasks": [
+          "country",
+          "admin_hierarchy",
+          "municipality",
+          "locality",
+          "postal_code",
+          "street",
+          "address",
+          "address_recovery",
+          "water_uninhabited"
+        ],
+        "algorithmNote": "OSM-derived search index returning nearest indexed feature; city features store name in properties.name."
+      },
+      "records": [
+        {
+          "caseId": "3210062_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Somerville",
+            "locality": "Somerville",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "Prospect Hill"
+            },
+            "postalCode": "02143",
+            "street": "Washington Street",
+            "returnedCoordinate": {
+              "latitude": 42.3799124,
+              "longitude": -71.0909256
+            },
+            "displacementM": 7,
+            "featureType": "bus_stop",
+            "providerFeatureId": "osm:N1399798097",
+            "note": "osm_value: bus_stop",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "N",
+                    "osm_id": 1399798097,
+                    "osm_key": "highway",
+                    "osm_value": "bus_stop",
+                    "type": "house",
+                    "name": "Washington St @ Boston St",
+                    "street": "Washington Street",
+                    "locality": "Prospect Hill",
+                    "city": "Somerville",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02143",
+                    "countrycode": "US"
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.0909256,
+                      42.3799124
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 1603
+          }
+        },
+        {
+          "caseId": "3210062_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Somerville",
+            "locality": "Somerville",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "Prospect Hill"
+            },
+            "postalCode": "02143",
+            "street": "Washington Street",
+            "houseNumber": "179",
+            "returnedCoordinate": {
+              "latitude": 42.3800991,
+              "longitude": -71.0905942
+            },
+            "displacementM": 7,
+            "featureType": "photographer",
+            "providerFeatureId": "osm:N11178048828",
+            "note": "osm_value: photographer",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "N",
+                    "osm_id": 11178048828,
+                    "osm_key": "craft",
+                    "osm_value": "photographer",
+                    "type": "house",
+                    "housenumber": "179",
+                    "name": "Marfione Studio",
+                    "street": "Washington Street",
+                    "locality": "Prospect Hill",
+                    "city": "Somerville",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02143",
+                    "countrycode": "US"
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.0905942,
+                      42.3800991
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 1737
+          }
+        },
+        {
+          "caseId": "3620324_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "Mid-Cambridge"
+            },
+            "postalCode": "02318",
+            "street": "Prescott Street",
+            "houseNumber": "2",
+            "returnedCoordinate": {
+              "latitude": 42.3721394,
+              "longitude": -71.113952
+            },
+            "displacementM": 12,
+            "featureType": "dormitory",
+            "providerFeatureId": "osm:W29530807",
+            "note": "osm_value: dormitory",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29530807,
+                    "osm_key": "building",
+                    "osm_value": "dormitory",
+                    "type": "house",
+                    "housenumber": "2",
+                    "name": "Hurlbut Hall",
+                    "street": "Prescott Street",
+                    "district": "Mid-Cambridge",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02318",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1141336,
+                      42.3722732,
+                      -71.1137399,
+                      42.3720227
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.113952,
+                      42.3721394
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 1714
+          }
+        },
+        {
+          "caseId": "3620324_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "Mid-Cambridge"
+            },
+            "postalCode": "02318",
+            "street": "Prescott Street",
+            "houseNumber": "6",
+            "returnedCoordinate": {
+              "latitude": 42.3723906,
+              "longitude": -71.1138443
+            },
+            "displacementM": 17,
+            "featureType": "yes",
+            "providerFeatureId": "osm:W29725711",
+            "note": "osm_value: yes",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29725711,
+                    "osm_key": "building",
+                    "osm_value": "yes",
+                    "type": "house",
+                    "housenumber": "6",
+                    "name": "Morton Prince House",
+                    "street": "Prescott Street",
+                    "district": "Mid-Cambridge",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02318",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1139851,
+                      42.3724676,
+                      -71.1136774,
+                      42.3723175
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1138443,
+                      42.3723906
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 1915
+          }
+        },
+        {
+          "caseId": "3619138_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "Neighborhood Nine"
+            },
+            "postalCode": "02140",
+            "street": "Vincent Street",
+            "houseNumber": "25",
+            "returnedCoordinate": {
+              "latitude": 42.3877933,
+              "longitude": -71.1257345
+            },
+            "displacementM": 0,
+            "featureType": "yes",
+            "providerFeatureId": "osm:W29577544",
+            "note": "osm_value: yes",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29577544,
+                    "osm_key": "building",
+                    "osm_value": "yes",
+                    "type": "house",
+                    "housenumber": "25",
+                    "street": "Vincent Street",
+                    "locality": "Avon Hill",
+                    "district": "Neighborhood Nine",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02140",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1258449,
+                      42.3878745,
+                      -71.125624,
+                      42.3877121
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1257345,
+                      42.3877933
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 1608
+          }
+        },
+        {
+          "caseId": "3619138_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "Neighborhood Nine"
+            },
+            "postalCode": "02140",
+            "street": "Walden Street",
+            "houseNumber": "101",
+            "returnedCoordinate": {
+              "latitude": 42.38802,
+              "longitude": -71.1261191
+            },
+            "displacementM": 15,
+            "featureType": "yes",
+            "providerFeatureId": "osm:W29631090",
+            "note": "osm_value: yes",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29631090,
+                    "osm_key": "building",
+                    "osm_value": "yes",
+                    "type": "house",
+                    "housenumber": "101",
+                    "street": "Walden Street",
+                    "locality": "Avon Hill",
+                    "district": "Neighborhood Nine",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02140",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1262013,
+                      42.3880914,
+                      -71.1260369,
+                      42.3879485
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1261191,
+                      42.38802
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 1786
+          }
+        },
+        {
+          "caseId": "3624989_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "Neighborhood Nine"
+            },
+            "postalCode": "02138",
+            "street": "New Street",
+            "houseNumber": "26",
+            "returnedCoordinate": {
+              "latitude": 42.3878528,
+              "longitude": -71.1404832
+            },
+            "displacementM": 24,
+            "featureType": "carpenter",
+            "providerFeatureId": "osm:N8275232424",
+            "note": "osm_value: carpenter",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "N",
+                    "osm_id": 8275232424,
+                    "osm_key": "craft",
+                    "osm_value": "carpenter",
+                    "type": "house",
+                    "housenumber": "26",
+                    "name": "S+H Construction",
+                    "street": "New Street",
+                    "district": "Neighborhood Nine",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02138",
+                    "countrycode": "US"
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1404832,
+                      42.3878528
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 1695
+          }
+        },
+        {
+          "caseId": "3624989_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "Neighborhood Nine"
+            },
+            "postalCode": "02138",
+            "street": "Bay State Road",
+            "houseNumber": "15",
+            "returnedCoordinate": {
+              "latitude": 42.3873379,
+              "longitude": -71.1406254
+            },
+            "displacementM": 28,
+            "featureType": "kindergarten",
+            "providerFeatureId": "osm:W29683488",
+            "note": "osm_value: kindergarten",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29683488,
+                    "osm_key": "building",
+                    "osm_value": "kindergarten",
+                    "type": "house",
+                    "housenumber": "15",
+                    "name": "Children's Village",
+                    "street": "Bay State Road",
+                    "district": "Neighborhood Nine",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02138",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1407925,
+                      42.3874706,
+                      -71.1404578,
+                      42.3872247
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1406254,
+                      42.3873379
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 1742
+          }
+        },
+        {
+          "caseId": "3616534_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "East Cambridge"
+            },
+            "postalCode": "02141",
+            "street": "Hurley Street",
+            "houseNumber": "228",
+            "returnedCoordinate": {
+              "latitude": 42.368232,
+              "longitude": -71.0818206
+            },
+            "displacementM": 1,
+            "featureType": "house",
+            "providerFeatureId": "osm:W29940357",
+            "note": "osm_value: house",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29940357,
+                    "osm_key": "building",
+                    "osm_value": "house",
+                    "type": "house",
+                    "housenumber": "228",
+                    "street": "Hurley Street",
+                    "district": "East Cambridge",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02141",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.0818732,
+                      42.3682634,
+                      -71.0817742,
+                      42.3681795
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.0818206,
+                      42.368232
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 1744
+          }
+        },
+        {
+          "caseId": "3616534_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "East Cambridge"
+            },
+            "postalCode": "02141",
+            "street": "Sciarappa Street",
+            "houseNumber": "116",
+            "returnedCoordinate": {
+              "latitude": 42.368362,
+              "longitude": -71.0819507
+            },
+            "displacementM": 8,
+            "featureType": "terrace",
+            "providerFeatureId": "osm:W29932836",
+            "note": "osm_value: terrace",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29932836,
+                    "osm_key": "building",
+                    "osm_value": "terrace",
+                    "type": "house",
+                    "housenumber": "116",
+                    "street": "Sciarappa Street",
+                    "district": "East Cambridge",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02141",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.0820849,
+                      42.3684186,
+                      -71.0818184,
+                      42.3682845
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.0819507,
+                      42.368362
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 1754
+          }
+        },
+        {
+          "caseId": "3627289_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "The Port"
+            },
+            "postalCode": "02139",
+            "street": "Washington Street",
+            "houseNumber": "345",
+            "returnedCoordinate": {
+              "latitude": 42.3656285,
+              "longitude": -71.0990318
+            },
+            "displacementM": 12,
+            "featureType": "apartments",
+            "providerFeatureId": "osm:W29863582",
+            "note": "osm_value: apartments",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29863582,
+                    "osm_key": "building",
+                    "osm_value": "apartments",
+                    "type": "house",
+                    "housenumber": "345",
+                    "street": "Washington Street",
+                    "locality": "Harlow Square",
+                    "district": "The Port",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02139",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.0991227,
+                      42.365737,
+                      -71.0989409,
+                      42.3655435
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.0990318,
+                      42.3656285
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 745
+          }
+        },
+        {
+          "caseId": "3627289_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "The Port"
+            },
+            "postalCode": "02139",
+            "returnedCoordinate": {
+              "latitude": 42.3655878,
+              "longitude": -71.0986559
+            },
+            "displacementM": 11,
+            "featureType": "secondary",
+            "providerFeatureId": "osm:W507869712",
+            "note": "osm_value: secondary",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 507869712,
+                    "osm_key": "highway",
+                    "osm_value": "secondary",
+                    "type": "street",
+                    "name": "Columbia Street",
+                    "locality": "Harlow Square",
+                    "district": "The Port",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02139",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.0987656,
+                      42.3657782,
+                      -71.0985473,
+                      42.365398
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.0986559,
+                      42.3655878
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 817
+          }
+        },
+        {
+          "caseId": "3617249_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Somerville",
+            "locality": "Somerville",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex"
+            },
+            "postalCode": "02143",
+            "street": "Columbia Street",
+            "houseNumber": "475",
+            "returnedCoordinate": {
+              "latitude": 42.3744409,
+              "longitude": -71.0941288
+            },
+            "displacementM": 30,
+            "featureType": "industrial",
+            "providerFeatureId": "osm:W29828921",
+            "note": "osm_value: industrial",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29828921,
+                    "osm_key": "building",
+                    "osm_value": "industrial",
+                    "type": "house",
+                    "housenumber": "475",
+                    "street": "Columbia Street",
+                    "city": "Somerville",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02143",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.0942835,
+                      42.3745235,
+                      -71.0938801,
+                      42.3743614
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.0941288,
+                      42.3744409
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 682
+          }
+        },
+        {
+          "caseId": "3617249_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "Wellington-Harrington"
+            },
+            "postalCode": "02143",
+            "street": "Webster Avenue",
+            "houseNumber": "305",
+            "returnedCoordinate": {
+              "latitude": 42.3736876,
+              "longitude": -71.0942977
+            },
+            "displacementM": 34,
+            "featureType": "apartments",
+            "providerFeatureId": "osm:W29642927",
+            "note": "osm_value: apartments",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29642927,
+                    "osm_key": "building",
+                    "osm_value": "apartments",
+                    "type": "house",
+                    "housenumber": "305",
+                    "street": "Webster Avenue",
+                    "locality": "Inman Square",
+                    "district": "Wellington-Harrington",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02143",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.0945056,
+                      42.3739863,
+                      -71.0940267,
+                      42.3734533
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.0942977,
+                      42.3736876
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 839
+          }
+        },
+        {
+          "caseId": "3629339_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "North Cambridge"
+            },
+            "postalCode": "02140",
+            "street": "Cogswell Avenue",
+            "houseNumber": "27",
+            "returnedCoordinate": {
+              "latitude": 42.3908573,
+              "longitude": -71.12533
+            },
+            "displacementM": 2,
+            "featureType": "detached",
+            "providerFeatureId": "osm:W29584494",
+            "note": "osm_value: detached",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29584494,
+                    "osm_key": "building",
+                    "osm_value": "detached",
+                    "type": "house",
+                    "housenumber": "27",
+                    "street": "Cogswell Avenue",
+                    "district": "North Cambridge",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02140",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1254398,
+                      42.3909389,
+                      -71.1252202,
+                      42.3907756
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.12533,
+                      42.3908573
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 657
+          }
+        },
+        {
+          "caseId": "3629339_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "North Cambridge"
+            },
+            "postalCode": "02140",
+            "street": "Cogswell Avenue",
+            "houseNumber": "29",
+            "returnedCoordinate": {
+              "latitude": 42.3908474,
+              "longitude": -71.1255864
+            },
+            "displacementM": 4,
+            "featureType": "apartments",
+            "providerFeatureId": "osm:W29932643",
+            "note": "osm_value: apartments",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29932643,
+                    "osm_key": "building",
+                    "osm_value": "apartments",
+                    "type": "house",
+                    "housenumber": "29",
+                    "street": "Cogswell Avenue",
+                    "district": "North Cambridge",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02140",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1256924,
+                      42.3909212,
+                      -71.1254804,
+                      42.3907735
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1255864,
+                      42.3908474
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 776
+          }
+        },
+        {
+          "caseId": "3621784_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "East Cambridge"
+            },
+            "postalCode": "02141",
+            "street": "Fifth Street",
+            "houseNumber": "41",
+            "returnedCoordinate": {
+              "latitude": 42.3717913,
+              "longitude": -71.0832635
+            },
+            "displacementM": 2,
+            "featureType": "yes",
+            "providerFeatureId": "osm:W1234971908",
+            "note": "osm_value: yes",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 1234971908,
+                    "osm_key": "building",
+                    "osm_value": "yes",
+                    "type": "house",
+                    "housenumber": "41",
+                    "street": "Fifth Street",
+                    "district": "East Cambridge",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02141",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.083371,
+                      42.3718414,
+                      -71.0831539,
+                      42.3717162
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.0832635,
+                      42.3717913
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 720
+          }
+        },
+        {
+          "caseId": "3621784_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "East Cambridge"
+            },
+            "postalCode": "02141",
+            "street": "Fifth Street",
+            "houseNumber": "33",
+            "returnedCoordinate": {
+              "latitude": 42.3719685,
+              "longitude": -71.0832131
+            },
+            "displacementM": 7,
+            "featureType": "yes",
+            "providerFeatureId": "osm:W1381259818",
+            "note": "osm_value: yes",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 1381259818,
+                    "osm_key": "building",
+                    "osm_value": "yes",
+                    "type": "house",
+                    "housenumber": "33",
+                    "street": "Fifth Street",
+                    "district": "East Cambridge",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02141",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.0833302,
+                      42.3720124,
+                      -71.0830961,
+                      42.3719244
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.0832131,
+                      42.3719685
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 749
+          }
+        },
+        {
+          "caseId": "3617887_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "Mid-Cambridge"
+            },
+            "postalCode": "02143",
+            "street": "Cambridge Street",
+            "houseNumber": "1431A",
+            "returnedCoordinate": {
+              "latitude": 42.3742194,
+              "longitude": -71.1022403
+            },
+            "displacementM": 12,
+            "featureType": "yes",
+            "providerFeatureId": "osm:W29789592",
+            "note": "osm_value: yes",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29789592,
+                    "osm_key": "building",
+                    "osm_value": "yes",
+                    "type": "house",
+                    "housenumber": "1431A",
+                    "street": "Cambridge Street",
+                    "district": "Mid-Cambridge",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02143",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1023003,
+                      42.3742944,
+                      -71.1021751,
+                      42.3741627
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1022403,
+                      42.3742194
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 812
+          }
+        },
+        {
+          "caseId": "3617887_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "Mid-Cambridge"
+            },
+            "postalCode": "02143",
+            "street": "Hampshire Street",
+            "houseNumber": "262",
+            "returnedCoordinate": {
+              "latitude": 42.3743511,
+              "longitude": -71.1021074
+            },
+            "displacementM": 14,
+            "featureType": "yes",
+            "providerFeatureId": "osm:W29822920",
+            "note": "osm_value: yes",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29822920,
+                    "osm_key": "building",
+                    "osm_value": "yes",
+                    "type": "house",
+                    "housenumber": "262",
+                    "street": "Hampshire Street",
+                    "district": "Mid-Cambridge",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02143",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1021748,
+                      42.3744016,
+                      -71.1020401,
+                      42.3743007
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1021074,
+                      42.3743511
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 688
+          }
+        },
+        {
+          "caseId": "3613541_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "North Cambridge"
+            },
+            "postalCode": "02140",
+            "street": "Chester Street",
+            "houseNumber": "4",
+            "returnedCoordinate": {
+              "latitude": 42.3930556,
+              "longitude": -71.1249188
+            },
+            "displacementM": 29,
+            "featureType": "apartments",
+            "providerFeatureId": "osm:W29723697",
+            "note": "osm_value: apartments",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29723697,
+                    "osm_key": "building",
+                    "osm_value": "apartments",
+                    "type": "house",
+                    "housenumber": "4",
+                    "street": "Chester Street",
+                    "district": "North Cambridge",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02140",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1250878,
+                      42.3931722,
+                      -71.1247499,
+                      42.3929388
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1249188,
+                      42.3930556
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 789
+          }
+        },
+        {
+          "caseId": "3613541_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "North Cambridge"
+            },
+            "postalCode": "02140",
+            "street": "Chester Street",
+            "houseNumber": "10",
+            "returnedCoordinate": {
+              "latitude": 42.3933452,
+              "longitude": -71.1243011
+            },
+            "displacementM": 20,
+            "featureType": "yes",
+            "providerFeatureId": "osm:W29819885",
+            "note": "osm_value: yes",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29819885,
+                    "osm_key": "building",
+                    "osm_value": "yes",
+                    "type": "house",
+                    "housenumber": "10",
+                    "street": "Chester Street",
+                    "district": "North Cambridge",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02140",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1244815,
+                      42.3935109,
+                      -71.1241526,
+                      42.3932281
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1243011,
+                      42.3933452
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 709
+          }
+        },
+        {
+          "caseId": "3621954_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "North Cambridge"
+            },
+            "postalCode": "02140",
+            "street": "Cameron Avenue",
+            "houseNumber": "14",
+            "returnedCoordinate": {
+              "latitude": 42.3978925,
+              "longitude": -71.1294127
+            },
+            "displacementM": 8,
+            "featureType": "yes",
+            "providerFeatureId": "osm:W29791103",
+            "note": "osm_value: yes",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29791103,
+                    "osm_key": "building",
+                    "osm_value": "yes",
+                    "type": "house",
+                    "housenumber": "14",
+                    "street": "Cameron Avenue",
+                    "district": "North Cambridge",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02140",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1294997,
+                      42.3979573,
+                      -71.1293448,
+                      42.3978467
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1294127,
+                      42.3978925
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 749
+          }
+        },
+        {
+          "caseId": "3621954_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "North Cambridge"
+            },
+            "returnedCoordinate": {
+              "latitude": 42.3976823,
+              "longitude": -71.1294434
+            },
+            "displacementM": 20,
+            "featureType": "park",
+            "providerFeatureId": "osm:R12441578",
+            "note": "osm_value: park",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "R",
+                    "osm_id": 12441578,
+                    "osm_key": "leisure",
+                    "osm_value": "park",
+                    "type": "other",
+                    "name": "Alewife Linear Park",
+                    "district": "North Cambridge",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1298126,
+                      42.3979293,
+                      -71.1277078,
+                      42.3974436
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1294434,
+                      42.3976823
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 824
+          }
+        }
+      ]
+    }
+  ]
+}

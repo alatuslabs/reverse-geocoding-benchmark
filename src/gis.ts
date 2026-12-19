@@ -116,8 +116,9 @@ function buildRowIndex(report: EvaluationReport): {
         }
       }
 
-      const returnedCoord = response?.returnedCoordinate
-      const displacementM = response?.displacementM ?? null
+      const echoed = response?.coordinatesEchoed === true
+      const returnedCoord = echoed ? undefined : response?.returnedCoordinate
+      const displacementM = echoed ? null : (response?.displacementM ?? null)
 
       rows.push({
         case_id: item.id,
@@ -658,8 +659,22 @@ export async function writeGeoPackageExport(
       const insertLine = db.prepare(
         'INSERT INTO displacement_vectors (geom, case_id, provider_id, displacement_m) VALUES (?, ?, ?, ?)'
       )
+      let dispMinX = Number.POSITIVE_INFINITY
+      let dispMinY = Number.POSITIVE_INFINITY
+      let dispMaxX = Number.NEGATIVE_INFINITY
+      let dispMaxY = Number.NEGATIVE_INFINITY
+
       const lineTx = db.transaction(() => {
         for (const d of displacements) {
+          if (d.fromLon < dispMinX) dispMinX = d.fromLon
+          if (d.fromLon > dispMaxX) dispMaxX = d.fromLon
+          if (d.toLon < dispMinX) dispMinX = d.toLon
+          if (d.toLon > dispMaxX) dispMaxX = d.toLon
+          if (d.fromLat < dispMinY) dispMinY = d.fromLat
+          if (d.fromLat > dispMaxY) dispMaxY = d.fromLat
+          if (d.toLat < dispMinY) dispMinY = d.toLat
+          if (d.toLat > dispMaxY) dispMaxY = d.toLat
+
           insertLine.run(
             encodeGpkgLineString(d.fromLon, d.fromLat, d.toLon, d.toLat),
             d.caseId,
@@ -670,6 +685,11 @@ export async function writeGeoPackageExport(
       })
       lineTx()
 
+      const safeDispMinX = Number.isFinite(dispMinX) ? dispMinX : safeMinX
+      const safeDispMinY = Number.isFinite(dispMinY) ? dispMinY : safeMinY
+      const safeDispMaxX = Number.isFinite(dispMaxX) ? dispMaxX : safeMaxX
+      const safeDispMaxY = Number.isFinite(dispMaxY) ? dispMaxY : safeMaxY
+
       db.prepare(
         'INSERT INTO gpkg_contents (table_name, data_type, identifier, description, min_x, min_y, max_x, max_y, srs_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
       ).run(
@@ -677,10 +697,10 @@ export async function writeGeoPackageExport(
         'features',
         'displacement_vectors',
         'Line vectors from query coordinate to returned feature coordinate',
-        safeMinX,
-        safeMinY,
-        safeMaxX,
-        safeMaxY,
+        safeDispMinX,
+        safeDispMinY,
+        safeDispMaxX,
+        safeDispMaxY,
         4326
       )
       db.prepare(

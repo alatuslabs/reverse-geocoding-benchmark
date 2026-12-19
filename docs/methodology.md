@@ -1,6 +1,6 @@
 # Methodology
 
-This document defines how the framework models reverse geocoding tasks, classifies provider outcomes, and structures test suites.
+This document defines how the framework models reverse geocoding tasks, classifies provider outcomes, versions extraction rules, and structures test suites.
 
 ## Independent tasks
 
@@ -11,16 +11,28 @@ The runner scores nine tasks independently:
 1. **`country`**: Exact match on ISO 3166-1 alpha-2 country code. Mismatches are counted as cross-border errors.
 2. **`admin_hierarchy`**: Match on expected administrative levels (`admin1`, `admin2`, `admin3`). Summaries report both full-hierarchy match and per-level accuracy (`byAdminLevel`).
 3. **`municipality`**: Match against the legal municipal jurisdiction at the coordinate. When cases include `boundary_distance_m`, results are also grouped by measured boundary distance.
-4. **`locality`**: Match against the everyday or curated settlement name. If a provider returns the expected name in another hierarchy field (such as `admin1` or `sublocality`), the entry sets `hierarchyMismatch: true`.
-5. **`postal_code`**: Exact match after uppercasing and removing spaces and hyphens, within the expected country.
-6. **`street`**: Match after Unicode normalization and common English street-suffix expansion (`St` to `Street`, `Ave` to `Avenue`, `Rd` to `Road`), verified against expected country and municipality.
-7. **`address`**: Evaluated on exact authoritative address points (`0m`). Requires house number, street, municipality, and country match. Wrong house number on the right street counts as `wrongBuilding` (`incorrect`), while returning the right street with no house number counts as street-only `abstention` (`streetOnlyAbstentionCount`).
+4. **`locality`**: Match against the everyday or curated settlement name. If a provider returns the expected name in another hierarchy field (such as `admin1`, `admin3`, or `sublocality`), the entry sets `hierarchyMismatch: true`.
+5. **`postal_code`**: Exact match after uppercasing and removing spaces and hyphens. When a case expects a country code, returning a conflicting country is `incorrect` and omitting the country code is `abstention`.
+6. **`street`**: Match after Unicode normalization and common English street-suffix expansion (`St` to `Street`, `Ave` to `Avenue`, `Rd` to `Road`). Requires matching expected country and municipality; conflicting jurisdiction is `incorrect` and missing jurisdiction is `abstention`.
+7. **`address`**: Evaluated on exact authoritative address points (`0m`). Preserves all valid `(houseNumber, street)` combinations co-located at the reference coordinate (`expected_valid_addresses`). Requires matching expected country and municipality (missing jurisdiction is `abstention`, conflicting jurisdiction is `incorrect`). Returning one valid house number or a multi-number list where every number is valid at the reference point (such as `23;25` for a `{23, 25}` duplex) is `correct`. Partial multi-number overlaps and spanning ranges are counted as `ambiguousAddress` (`incorrect`, `wrongBuilding: false`), distinct from genuinely wrong buildings (`wrongBuilding: true`) and street-only omissions (`abstention` with `streetMatched: true`).
 8. **`address_recovery`**: Evaluated separately on perturbed coordinates (`>0m`) displaced from an authoritative address point. Measures how often a provider recovers the original address under positional noise without claiming the displaced coordinate legally belongs to that address or municipality.
-9. **`water_uninhabited`**: Passes only when the provider returns `status: "empty"` and every geographic field is absent. Returning any street, postcode, municipality, locality, or country is counted as `false_positive`.
+9. **`water_uninhabited`**: Passes only when the provider returns a validated `status: "empty"` and every geographic field is absent. Imported records require an explicit `status: "empty"`; records with no geographic fields and no status are `malformed`, and records with `status: "error"` or `"timeout"` are `unavailable`.
 
-## Municipality vs. locality fields
+## Provider extraction rules and displacement metrics
 
-Some providers expose separate fields (for example OSM `address.municipality` vs. `address.city`, or BigDataCloud `city` vs. `locality`). Other providers and the legacy `results/2026-12-13.json` snapshot expose only one city label, which normalizers map into both `municipality` and `locality`. When a provider returns one label, comparing its `municipality` and `locality` scores evaluates that single label against two reference definitions rather than two independent returned entities.
+Because reverse geocoders expose different administrative schemas, scores depend on the extraction mapping as well as the underlying data. Every provider declares a versioned `extractionRuleVersion` and `extractionRule` in its archived `ProviderCapabilities`:
+
+| Provider | Primary extraction rule (`v2.1.0`) | Coordinates & displacement |
+| --- | --- | --- |
+| `nominatim` (`zoom=10`), `nominatim-address` (`zoom=18`) | `municipality` from `address.city\|town\|village\|municipality\|borough\|city_district\|state`; `locality` from `address.city\|town\|village\|hamlet\|suburb`; `street` from `address.road`; `houseNumber` from `address.house_number` | Uses returned OSM feature `lat`/`lon` |
+| `photon` | `municipality` from `properties.city` (or `properties.name` when `osm_value` is `city\|town\|village`); `street` from `properties.street`; `houseNumber` from `properties.housenumber` | Uses returned GeoJSON feature coordinates |
+| `bigdatacloud` | Preserves distinct entities: `municipality` from `city`, `locality` from `locality`, `admin1` from `principalSubdivision`, `admin2` from `adminLevel=6`, `admin3` from most-specific `adminLevel=8` | Free client endpoint echoes query coordinates verbatim; marked `coordinatesEchoed: true` and excluded from displacement metrics and GIS vectors |
+| `google` | Extracts `street_number`, `route`, and `postal_code` strictly from `results[0]`; `municipality` from `locality\|postal_town\|administrative_area_level_2\|administrative_area_level_1` | Uses `results[0].geometry.location` |
+| `mapbox` | `municipality` from `context.place.name`; `locality` from `context.locality.name\|context.place.name`; `street` from `context.street.name`; `houseNumber` from `context.address.address_number` | Uses `features[0].geometry.coordinates` |
+| `geoapify` | `municipality` from `properties.city\|town\|village\|municipality\|county`; `street` from `properties.street`; `houseNumber` from `properties.housenumber` | Uses `features[0].geometry.coordinates` |
+| `onde` | `municipality` and `locality` from `properties.name`; `countryCode` from `properties.country.code`; `admin1` from `properties.region.name` | Uses returned GeoJSON feature coordinates |
+
+When a provider (or the legacy `results/2026-12-13.json` snapshot) exposes only one city label, comparing its `municipality` and `locality` scores evaluates that single label against two reference definitions rather than two independent returned entities.
 
 ## Outcome separation
 
@@ -30,7 +42,7 @@ Each scored case receives one of seven outcomes:
 | --- | --- | --- |
 | `correct` | Yes | Response satisfies the task expectation |
 | `incorrect` | Yes | Response is valid but returns the wrong geographic value |
-| `abstention` | Yes | Provider returned an empty result or omitted the required field |
+| `abstention` | Yes | Provider returned an empty result or omitted a required field or jurisdiction |
 | `false_positive` | Yes | Provider returned any geographic value for a water or uninhabited case |
 | `unsupported` | No | Provider does not declare support for this task |
 | `unavailable` | No | Network failure, timeout, HTTP error, or API error payload |
@@ -54,36 +66,38 @@ Scoring profiles:
 - **`historical-2026-12`**: Preserves the original December 2026 expectations for the 26-point suite.
 - **`tokyo-ward-sensitivity`**: Changes only `haneda` (`Ota`) and `shibuya` (`Shibuya`) on `historical-2026-12` as a sensitivity check, while retaining the remaining 24 rows and London/Greater London equivalence.
 
+Requesting a profile that is neither the suite's `defaultScoringProfile` nor declared in its `profileOverrides` fails explicitly.
+
 Once a benchmark suite guides fixes to a geocoder, treat subsequent runs of that geocoder on the same suite as regression checks rather than independent evaluations.
 
 ## Boundary transects
 
-The `generate-transects` command creates paired test points on opposite sides of genuinely shared polygon boundaries at configurable nominal offsets (default: 10, 25, 50, 100, 250, and 1,000 meters).
+The `generate-transects` command sorts input polygons canonically and creates paired test points on opposite sides of shared polygon boundaries at configurable nominal offsets (default: 10, 25, 50, 100, 250, and 1,000 meters).
 
-For each candidate boundary segment:
+For each candidate boundary edge:
 
-1. Verify that the segment midpoint lies within 0.5 meters of the neighboring polygon's boundary so polygons separated by a gap are rejected.
+1. Find the longest overlapping sub-segment shared with a neighboring polygon edge within 0.5 meters along both endpoints, requiring nonzero shared length (`>= minSegmentLengthM`, floored at 2m). Single-vertex contacts and gapped polygons are rejected regardless of input polygon order.
 2. Skip any requested offset less than or equal to `--uncertainty`.
 3. Verify with point-in-polygon containment that each point falls strictly inside its target polygon and outside every other polygon in the dataset.
 4. Measure the actual distance from each point to its polygon boundary with `distanceToGeometryBoundaryMeters`. Reject points whose measured distance is not within 85% to 115% of the nominal offset or does not exceed `--uncertainty`, and record the measured distance in `boundary_distance_m`.
 
 ## Address perturbation
 
-The `generate-perturbations` command starts from authoritative address points, deduplicates identical coordinates, classifies placement metadata (`BC` building centroid, `BEP` building entry point, `PC` parcel centroid), and emits:
+The `generate-perturbations` command groups all valid authoritative address records by coordinate before sampling, retains every valid `(houseNumber, street)` combination at each location, sorts groups canonically so input record order cannot change output, classifies placement metadata (`BC` building centroid, `BEP` building entry point, `PC` parcel centroid), optionally measures distance to municipal boundaries (`--municipalities`) and flags points within 5m as `boundary_sensitive`, and emits:
 
-- Exact `0m` cases carrying `expected_*` columns for `address`, `street`, `postal_code`, `municipality`, and `country`.
-- Displaced `>0m` cases carrying `recovery_*` columns for the separate `address_recovery` task.
+- Exact `0m` cases carrying `expected_*` and `expected_valid_addresses` columns for `address`, `street`, `postal_code`, `municipality`, and `country`.
+- Displaced `>0m` cases carrying `recovery_*` and `recovery_valid_addresses` columns for the separate `address_recovery` task.
 
 ## Reproducibility and verified replay
 
 Every v2 run archive (`--out`) records:
 
 - `schemaVersion`, `scoringSpecVersion`, `scoringProfile`, `evaluatedTasks`, and `generatedAt`
-- `suite.id`, `suite.version`, and the SHA-256 digest of the suite CSV (`casesSha256`)
-- Provider capabilities, configuration version (such as `2.0.0-zoom10` vs. `2.0.0-zoom18`), and dataset metadata (including GeoNames SHA-256 digest)
+- `suite.id`, `suite.version`, `suite.casesSha256`, `suite.manifestSha256`, and `suite.referenceConfigSha256` (digest covering the suite manifest, profile overrides, and cases CSV)
+- Provider capabilities, configuration version, `extractionRuleVersion`, `extractionRule`, and dataset metadata (including the SHA-256 digest of extracted GeoNames text)
 - Both normalized responses and raw provider JSON payloads
 
-Running `bun run src/cli.ts replay <archive.json>` reproduces the archived `scoringProfile` and `evaluatedTasks` by default, verifies the resolved suite version and SHA-256 hash, and fails explicitly if the suite is missing or modified (unless `--allow-suite-mismatch` is passed). Pass `--renormalize` to re-run updated normalizers over the stored raw payloads.
+Running `bun run src/cli.ts replay <archive.json>` reproduces the archived `scoringProfile` and `evaluatedTasks` by default, verifies `scoringSpecVersion`, suite version, `casesSha256`, and `referenceConfigSha256`, and fails explicitly if the suite manifest, overrides, cases CSV, or scoring spec changed (unless `--allow-suite-mismatch` is passed). Legacy v1 archives fail explicitly if a non-default profile is requested without resolving the suite manifest.
 
 ## Name normalization and equivalences
 

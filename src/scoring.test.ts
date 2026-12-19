@@ -37,7 +37,12 @@ import {
   summarizeProviderForTask
 } from './scoring.ts'
 import { applyScoringProfile, resolveSuite } from './suites.ts'
-import type { BenchmarkCase, ProviderRunArchive, RunArchive } from './types.ts'
+import {
+  type BenchmarkCase,
+  type ProviderRunArchive,
+  type RunArchive,
+  SCORING_SPEC_VERSION
+} from './types.ts'
 
 const REPO_ROOT = resolve(import.meta.dir, '..')
 const TEMP_DIRS: string[] = []
@@ -111,14 +116,16 @@ describe('historical suite integrity, replay fidelity, and sensitivity profile',
       schemaVersion: '2.0.0',
       generatedAt: '2026-12-19T00:00:00.000Z',
       scoringProfile: 'tokyo-ward-sensitivity',
-      scoringSpecVersion: '2.0.0',
+      scoringSpecVersion: SCORING_SPEC_VERSION,
       evaluatedTasks: ['municipality'],
       suite: {
         id: suite.manifest.id,
         version: suite.manifest.version,
         collection: suite.manifest.collection,
         geography: suite.manifest.geography,
+        manifestSha256: suite.manifestSha256,
         casesSha256: suite.casesSha256,
+        referenceConfigSha256: suite.referenceConfigSha256,
         caseCount: suite.cases.length,
         tasks: suite.manifest.tasks
       },
@@ -189,6 +196,53 @@ describe('historical suite integrity, replay fidelity, and sensitivity profile',
     await expect(
       replayArchive({ archivePath: missingSuitePath, repoRoot: REPO_ROOT })
     ).rejects.toThrow('failed to resolve suite')
+
+    // Removing profileOverrides from a copy of suite.json while preserving CSV and version
+    // must fail BOTH referenceConfigSha256 verification and unavailable profile validation.
+    const tamperedManifestPath = join(dir, 'suite.json')
+    const { profileOverrides: _removed, ...strippedManifest } = suite.manifest
+    await writeFile(
+      tamperedManifestPath,
+      JSON.stringify({
+        ...strippedManifest,
+        casesFile: suite.casesPath
+      })
+    )
+    await expect(
+      replayArchive({
+        archivePath,
+        repoRoot: REPO_ROOT,
+        suiteRef: tamperedManifestPath
+      })
+    ).rejects.toThrow('Reference config SHA-256 mismatch')
+
+    await expect(
+      replayArchive({
+        archivePath,
+        repoRoot: REPO_ROOT,
+        suiteRef: tamperedManifestPath,
+        allowSuiteMismatch: true
+      })
+    ).rejects.toThrow('is not available for suite')
+
+    // Scoring spec version drift must fail replay unless explicitly overridden.
+    const oldSpecPath = join(dir, 'old-spec.json')
+    await writeFile(
+      oldSpecPath,
+      JSON.stringify({ ...archive, scoringSpecVersion: '1.0.0' })
+    )
+    await expect(
+      replayArchive({ archivePath: oldSpecPath, repoRoot: REPO_ROOT })
+    ).rejects.toThrow('Scoring spec version mismatch')
+
+    // Legacy v1 fallback must refuse non-default profiles when suite cannot be resolved.
+    await expect(
+      replayArchive({
+        archivePath: resolve(REPO_ROOT, 'results/2026-12-13.json'),
+        repoRoot: dir,
+        scoringProfile: 'tokyo-ward-sensitivity'
+      })
+    ).rejects.toThrow('Cannot apply scoring profile "tokyo-ward-sensitivity"')
   })
 
   test('replays committed 2026-12-13 snapshot under tokyo-ward-sensitivity without misleading CIs', async () => {
@@ -248,45 +302,53 @@ describe('historical suite integrity, replay fidelity, and sensitivity profile',
     ).toBe(22)
     expect(
       transects.summaries.find(
-        (s) => s.providerId === 'nominatim' && s.task === 'municipality'
+        (s) => s.providerId === 'photon' && s.task === 'municipality'
       )?.correct
-    ).toBe(22)
-    expect(
-      transects.summaries.find(
-        (s) => s.providerId === 'bigdatacloud' && s.task === 'municipality'
-      )?.correct
-    ).toBe(9)
+    ).toBe(20)
+    const bdcMuni = transects.summaries.find(
+      (s) => s.providerId === 'bigdatacloud' && s.task === 'municipality'
+    )
+    expect(bdcMuni?.correct).toBe(8)
+    expect(bdcMuni?.hierarchyMismatchCount).toBe(14)
+    expect(bdcMuni?.medianDisplacementM).toBeNull()
 
     const addresses = await replayArchive({
       archivePath: resolve(
         REPO_ROOT,
-        'results/us-ma-cambridge-addresses-2026-12-19.json'
+        'results/us-ma-cambridge-somerville-addresses-2026-12-19.json'
       ),
       repoRoot: REPO_ROOT,
       renormalizeRaw: true
     })
+    // Nominatim returned 23;25 Vincent Street on 3619138_0m, which passes multi-address matching;
+    // remaining 8 0m cases were HTTP 629 unavailable and separated from evaluated accuracy.
     expect(
       addresses.summaries.find(
         (s) => s.providerId === 'nominatim-address' && s.task === 'address'
       )
     ).toMatchObject({
-      correct: 3,
-      wrongBuildingCount: 2,
-      streetOnlyAbstentionCount: 2
+      evaluated: 4,
+      correct: 2,
+      wrongBuildingCount: 0,
+      ambiguousAddressCount: 0,
+      streetOnlyAbstentionCount: 1,
+      unavailable: 8
     })
     expect(
       addresses.summaries.find(
         (s) => s.providerId === 'photon' && s.task === 'address'
       )
     ).toMatchObject({
+      evaluated: 12,
       correct: 4,
       wrongBuildingCount: 5,
-      streetOnlyAbstentionCount: 1
+      ambiguousAddressCount: 0,
+      streetOnlyAbstentionCount: 1,
+      unavailable: 0
     })
     expect(
       addresses.summaries.find(
-        (s) =>
-          s.providerId === 'nominatim-address' && s.task === 'address_recovery'
+        (s) => s.providerId === 'photon' && s.task === 'address_recovery'
       )?.correct
     ).toBe(0)
   })
@@ -357,6 +419,129 @@ describe('address scoring, admin levels, and confidence interval gating', () => 
     )
     expect(wrongBuilding.outcome).toBe('incorrect')
     expect(wrongBuilding.wrongBuilding).toBe(true)
+
+    // Missing required jurisdiction must produce abstention, not pass.
+    const missingJurisdictionAddr = scoreCaseForTask(
+      {
+        ...item,
+        expected: { ...item.expected, postalCode: '02139' }
+      },
+      {
+        status: 'ok',
+        countryCode: null,
+        municipality: null,
+        locality: null,
+        postalCode: '02139',
+        street: 'Main St',
+        houseNumber: '15'
+      },
+      'address',
+      true
+    )
+    expect(missingJurisdictionAddr.outcome).toBe('abstention')
+
+    const missingJurisdictionStreet = scoreCaseForTask(
+      item,
+      {
+        status: 'ok',
+        countryCode: null,
+        municipality: null,
+        locality: null,
+        street: 'Main St'
+      },
+      'street',
+      true
+    )
+    expect(missingJurisdictionStreet.outcome).toBe('abstention')
+
+    const missingJurisdictionPostal = scoreCaseForTask(
+      {
+        ...item,
+        expected: { ...item.expected, postalCode: '02139' }
+      },
+      {
+        status: 'ok',
+        countryCode: null,
+        municipality: null,
+        locality: null,
+        postalCode: '02139'
+      },
+      'postal_code',
+      true
+    )
+    expect(missingJurisdictionPostal.outcome).toBe('abstention')
+  })
+
+  test('scores multi-number reference points accurately and distinguishes ambiguous matches from wrong buildings', () => {
+    const duplexCase: BenchmarkCase = {
+      id: 'vincent_duplex',
+      latitude: 42.3878,
+      longitude: -71.1257,
+      category: 'address_building',
+      collection: 'adversarial',
+      expected: {
+        countryCode: 'US',
+        municipality: 'Cambridge',
+        street: 'VINCENT STREET',
+        houseNumber: '23|25',
+        validAddresses: [
+          { houseNumber: '23', street: 'VINCENT STREET' },
+          { houseNumber: '25', street: 'VINCENT STREET' }
+        ]
+      },
+      notes: ''
+    }
+
+    const bothNumbers = scoreCaseForTask(
+      duplexCase,
+      {
+        status: 'ok',
+        countryCode: 'US',
+        municipality: 'Cambridge',
+        locality: 'Cambridge',
+        street: 'Vincent Street',
+        houseNumber: '23;25'
+      },
+      'address',
+      true
+    )
+    expect(bothNumbers.outcome).toBe('correct')
+    expect(bothNumbers.wrongBuilding).toBe(false)
+    expect(bothNumbers.ambiguousAddress).toBe(false)
+
+    const partialOverlap = scoreCaseForTask(
+      duplexCase,
+      {
+        status: 'ok',
+        countryCode: 'US',
+        municipality: 'Cambridge',
+        locality: 'Cambridge',
+        street: 'Vincent Street',
+        houseNumber: '23;29'
+      },
+      'address',
+      true
+    )
+    expect(partialOverlap.outcome).toBe('incorrect')
+    expect(partialOverlap.ambiguousAddress).toBe(true)
+    expect(partialOverlap.wrongBuilding).toBe(false)
+
+    const wrongBldg = scoreCaseForTask(
+      duplexCase,
+      {
+        status: 'ok',
+        countryCode: 'US',
+        municipality: 'Cambridge',
+        locality: 'Cambridge',
+        street: 'Vincent Street',
+        houseNumber: '29'
+      },
+      'address',
+      true
+    )
+    expect(wrongBldg.outcome).toBe('incorrect')
+    expect(wrongBldg.wrongBuilding).toBe(true)
+    expect(wrongBldg.ambiguousAddress).toBe(false)
   })
 
   test('computes per-level admin_hierarchy breakdown and limits Wilson CIs to representative suites', () => {
@@ -537,6 +722,107 @@ describe('boundary transects and authentic MassGIS address perturbation', () => 
         expect(pointInGeometry(item.longitude, item.latitude, touchingB)).toBe(true)
       }
     }
+
+    // Two polygons touching at a single vertex (-71.10, 42.37) must generate 0 cases in either order.
+    const vertexA: PolygonGeometry = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [-71.14, 42.35],
+          [-71.10, 42.35],
+          [-71.10, 42.37],
+          [-71.14, 42.37],
+          [-71.14, 42.35]
+        ]
+      ]
+    }
+    const vertexB: PolygonGeometry = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [-71.10, 42.37],
+          [-71.06, 42.37],
+          [-71.06, 42.39],
+          [-71.10, 42.39],
+          [-71.10, 42.37]
+        ]
+      ]
+    }
+    const vertexPair: NamedPolygonFeature[] = [
+      {
+        id: 'VA',
+        name: 'SouthWest',
+        countryCode: 'US',
+        properties: {},
+        geometry: vertexA,
+        bbox: computeGeometryBbox(vertexA)
+      },
+      {
+        id: 'VB',
+        name: 'NorthEast',
+        countryCode: 'US',
+        properties: {},
+        geometry: vertexB,
+        bbox: computeGeometryBbox(vertexB)
+      }
+    ]
+    expect(() =>
+      generateBoundaryTransectCases(vertexPair, {
+        suiteId: 'vertex-contact',
+        suiteVersion: '1.0.0',
+        geography: 'test',
+        referenceSource: 'Single-vertex contact',
+        distancesM: [25],
+        seed: 1
+      })
+    ).toThrow('Generated 0 boundary transect cases')
+    expect(() =>
+      generateBoundaryTransectCases([...vertexPair].reverse(), {
+        suiteId: 'vertex-contact-rev',
+        suiteVersion: '1.0.0',
+        geography: 'test',
+        referenceSource: 'Single-vertex contact reversed',
+        distancesM: [25],
+        seed: 1
+      })
+    ).toThrow('Generated 0 boundary transect cases')
+  })
+
+  test('groups co-located multi-address records deterministically regardless of input record order', async () => {
+    const extractPath = resolve(
+      REPO_ROOT,
+      'suites/us-ma-cambridge-somerville-addresses/source-extract.geojson'
+    )
+    const points = await loadAddressPointFeatures(extractPath)
+    const forward = generateAddressPerturbationCases(points, {
+      suiteId: 'order-check',
+      suiteVersion: '1.0.0',
+      geography: 'us-ma',
+      referenceSource: 'MassGIS',
+      distancesM: [0, 25],
+      maxSourcePoints: 12,
+      defaultCountryCode: 'US',
+      seed: 20261219
+    })
+    const reversed = generateAddressPerturbationCases([...points].reverse(), {
+      suiteId: 'order-check',
+      suiteVersion: '1.0.0',
+      geography: 'us-ma',
+      referenceSource: 'MassGIS',
+      distancesM: [0, 25],
+      maxSourcePoints: 12,
+      defaultCountryCode: 'US',
+      seed: 20261219
+    })
+    expect(reversed).toEqual(forward)
+
+    const chester = forward.find(
+      (c) => c.perturbationDistanceM === 0 && c.expected.street === 'CHESTER STREET'
+    )
+    expect(chester?.expected.validAddresses?.map((a) => a.houseNumber)).toEqual([
+      '6',
+      '6A'
+    ])
   })
 
   test('ingests authentic MassGIS Basic Address Points and MAD FeatureServer schemas with BC/BEP/PC codes', async () => {
@@ -639,6 +925,51 @@ describe('GIS exports (GeoJSON, CSV, atomic GeoPackage)', () => {
     const sentinel = join(dir, 'existing.gpkg')
     await writeFile(sentinel, 'preserve-me')
     expect(await readFile(sentinel, 'utf8')).toBe('preserve-me')
+
+    // Verify displacement_vectors layer extent covers returned endpoints outside query-point bbox.
+    const dispReport = await replayArchive({
+      archivePath: resolve(
+        REPO_ROOT,
+        'results/us-ma-metro-boston-transects-2026-12-19.json'
+      ),
+      repoRoot: REPO_ROOT,
+      renormalizeRaw: true
+    })
+    const dispGpkgPath = join(dir, 'transects.gpkg')
+    await writeGeoPackageExport(dispGpkgPath, dispReport)
+    const dispDb = new Database(dispGpkgPath, { readonly: true })
+    try {
+      const bounds = dispDb
+        .query(
+          "SELECT min_x, min_y, max_x, max_y FROM gpkg_contents WHERE table_name = 'displacement_vectors'"
+        )
+        .get() as {
+        min_x: number
+        min_y: number
+        max_x: number
+        max_y: number
+      }
+      for (const run of dispReport.providerRuns) {
+        for (const rec of run.records) {
+          if (rec.response.coordinatesEchoed === true) continue
+          const c = rec.response.returnedCoordinate
+          if (c === undefined) continue
+          expect(c.longitude).toBeGreaterThanOrEqual(bounds.min_x)
+          expect(c.longitude).toBeLessThanOrEqual(bounds.max_x)
+          expect(c.latitude).toBeGreaterThanOrEqual(bounds.min_y)
+          expect(c.latitude).toBeLessThanOrEqual(bounds.max_y)
+        }
+      }
+      // BigDataCloud echoes query coordinates and must not emit displacement vectors.
+      const bdcLines = dispDb
+        .query(
+          "SELECT count(*) as n FROM displacement_vectors WHERE provider_id = 'bigdatacloud'"
+        )
+        .get() as { n: number }
+      expect(bdcLines.n).toBe(0)
+    } finally {
+      dispDb.close()
+    }
   })
 })
 

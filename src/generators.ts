@@ -5,17 +5,30 @@ import {
   bboxesOverlap,
   destinationPoint,
   distanceToGeometryBoundaryMeters,
+  findSharedBoundarySubsegment,
   haversineMeters,
   initialBearingDeg,
   type NamedPolygonFeature,
   pointInGeometry
 } from './geometry.ts'
-import type { BenchmarkCase, CentroidType, SuiteManifest } from './types.ts'
+import {
+  citiesMatch,
+  normalizeHouseNumber,
+  normalizeStreetName
+} from './scoring.ts'
+import type {
+  AddressCandidate,
+  BenchmarkCase,
+  CentroidType,
+  SuiteManifest
+} from './types.ts'
 
 export const DEFAULT_TRANSECT_DISTANCES_M = [10, 25, 50, 100, 250, 1000] as const
 export const DEFAULT_PERTURBATION_DISTANCES_M = [0, 5, 10, 25, 50, 100] as const
 
 const SHARED_BOUNDARY_TOLERANCE_M = 0.5
+const MIN_SHARED_BOUNDARY_LENGTH_M = 2
+const DEFAULT_BOUNDARY_SENSITIVE_THRESHOLD_M = 5
 const DISTANCE_MIN_RATIO = 0.85
 const DISTANCE_MAX_RATIO = 1.15
 
@@ -77,8 +90,18 @@ export function generateBoundaryTransectCases(
   const distances = options.distancesM ?? DEFAULT_TRANSECT_DISTANCES_M
   const uncertaintyM = options.positionalUncertaintyM ?? 0
   const maxStations = options.maxStations ?? 25
-  const minSegmentLengthM = options.minSegmentLengthM ?? 20
+  const minSegmentLengthM = Math.max(
+    MIN_SHARED_BOUNDARY_LENGTH_M,
+    options.minSegmentLengthM ?? 20
+  )
   const rng = createSeededRandom(options.seed ?? 20261219)
+
+  // Canonicalize polygon order so input ordering cannot change adjacency or station selection.
+  const orderedPolygons = [...polygons].sort((a, b) => {
+    const byName = a.name.localeCompare(b.name)
+    if (byName !== 0) return byName
+    return a.id.localeCompare(b.id)
+  })
 
   const usableDistances = distances.filter((d) => d > uncertaintyM)
   if (usableDistances.length === 0) {
@@ -90,12 +113,12 @@ export function generateBoundaryTransectCases(
   const probeM = Math.max(1, Math.min(3, (usableDistances[0] ?? 10) / 3))
   const stations: CandidateBoundaryStation[] = []
 
-  for (let i = 0; i < polygons.length; i++) {
-    const polyA = polygons[i]
+  for (let i = 0; i < orderedPolygons.length; i++) {
+    const polyA = orderedPolygons[i]
     if (polyA === undefined) continue
     const neighbors: NamedPolygonFeature[] = []
-    for (let j = i + 1; j < polygons.length; j++) {
-      const polyB = polygons[j]
+    for (let j = i + 1; j < orderedPolygons.length; j++) {
+      const polyB = orderedPolygons[j]
       if (polyB === undefined) continue
       if (bboxesOverlap(polyA.bbox, polyB.bbox, 0.0005)) {
         neighbors.push(polyB)
@@ -117,34 +140,60 @@ export function generateBoundaryTransectCases(
         const segLen = haversineMeters(p1[1], p1[0], p2[1], p2[0])
         if (segLen < minSegmentLengthM) continue
 
-        const midLat = (p1[1] + p2[1]) / 2
-        const midLon = (p1[0] + p2[0]) / 2
-        const segBearing = initialBearingDeg(p1[1], p1[0], p2[1], p2[0])
-        const leftBearing = (segBearing + 270) % 360
-        const rightBearing = (segBearing + 90) % 360
-
-        const leftProbe = destinationPoint(midLat, midLon, leftBearing, probeM)
-        const rightProbe = destinationPoint(midLat, midLon, rightBearing, probeM)
-
-        const leftInA = pointInGeometry(
-          leftProbe.longitude,
-          leftProbe.latitude,
-          polyA.geometry,
-          polyA.bbox
-        )
-        const rightInA = pointInGeometry(
-          rightProbe.longitude,
-          rightProbe.latitude,
-          polyA.geometry,
-          polyA.bbox
-        )
-        if (leftInA === rightInA) continue
-
-        const outsideProbe = leftInA ? rightProbe : leftProbe
-        const bearingToA = leftInA ? leftBearing : rightBearing
-        const bearingToB = leftInA ? rightBearing : leftBearing
-
         for (const polyB of neighbors) {
+          // Require a shared boundary sub-segment of nonzero length (>= minSegmentLengthM)
+          // within toleranceM along both endpoints, rejecting point contacts and gapped polygons.
+          const shared = findSharedBoundarySubsegment(
+            p1[1],
+            p1[0],
+            p2[1],
+            p2[0],
+            polyB.geometry,
+            SHARED_BOUNDARY_TOLERANCE_M,
+            minSegmentLengthM
+          )
+          if (shared === null) continue
+
+          const segBearing = initialBearingDeg(
+            shared.startLat,
+            shared.startLon,
+            shared.endLat,
+            shared.endLon
+          )
+          const leftBearing = (segBearing + 270) % 360
+          const rightBearing = (segBearing + 90) % 360
+
+          const leftProbe = destinationPoint(
+            shared.midLat,
+            shared.midLon,
+            leftBearing,
+            probeM
+          )
+          const rightProbe = destinationPoint(
+            shared.midLat,
+            shared.midLon,
+            rightBearing,
+            probeM
+          )
+
+          const leftInA = pointInGeometry(
+            leftProbe.longitude,
+            leftProbe.latitude,
+            polyA.geometry,
+            polyA.bbox
+          )
+          const rightInA = pointInGeometry(
+            rightProbe.longitude,
+            rightProbe.latitude,
+            polyA.geometry,
+            polyA.bbox
+          )
+          if (leftInA === rightInA) continue
+
+          const outsideProbe = leftInA ? rightProbe : leftProbe
+          const bearingToA = leftInA ? leftBearing : rightBearing
+          const bearingToB = leftInA ? rightBearing : leftBearing
+
           if (
             !pointInGeometry(
               outsideProbe.longitude,
@@ -155,20 +204,12 @@ export function generateBoundaryTransectCases(
           ) {
             continue
           }
-          // Verify genuine shared boundary: segment midpoint must touch polyB within tolerance.
-          const gapM = distanceToGeometryBoundaryMeters(
-            midLat,
-            midLon,
-            polyB.geometry
-          )
-          if (gapM > SHARED_BOUNDARY_TOLERANCE_M) {
-            continue
-          }
+
           stations.push({
             polyA,
             polyB,
-            midLat,
-            midLon,
+            midLat: shared.midLat,
+            midLon: shared.midLon,
             bearingToA,
             bearingToB
           })
@@ -345,6 +386,8 @@ export type PerturbationGenerationOptions = {
   readonly municipalityProperty?: string
   readonly postalCodeProperty?: string
   readonly centroidTypeProperty?: string
+  readonly municipalities?: readonly NamedPolygonFeature[]
+  readonly boundarySensitiveThresholdM?: number
 }
 
 function readProp(
@@ -442,46 +485,161 @@ export function generateAddressPerturbationCases(
     ? [options.centroidTypeProperty]
     : ['POINT_TYPE', 'CENTROID_TYPE', 'centroid_type', 'LOCATION_TYPE']
 
-  const indices = points.map((_, idx) => idx)
-  for (let i = indices.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1))
-    const a = indices[i]
-    const b = indices[j]
-    if (a !== undefined && b !== undefined) {
-      indices[i] = b
-      indices[j] = a
-    }
+  const boundaryThresholdM =
+    options.boundarySensitiveThresholdM ?? DEFAULT_BOUNDARY_SENSITIVE_THRESHOLD_M
+
+  // Group all valid address records by reference coordinate BEFORE sampling so
+  // multi-number buildings/parcels retain every valid address and output is
+  // invariant to input record ordering.
+  type GroupedAddressLocation = {
+    readonly coordKey: string
+    readonly latitude: number
+    readonly longitude: number
+    readonly sourceIds: Set<string>
+    readonly addressByKey: Map<string, AddressCandidate>
+    municipality: string | null
+    postalCode: string | null
+    centroidType: CentroidType
   }
 
-  const cases: BenchmarkCase[] = []
-  const seenCoords = new Set<string>()
-  let selected = 0
-
-  for (const idx of indices) {
-    if (selected >= maxSourcePoints) break
-    const pt = points[idx]
-    if (pt === undefined) continue
-
-    const coordKey = `${pt.latitude.toFixed(6)},${pt.longitude.toFixed(6)}`
-    if (seenCoords.has(coordKey)) continue
-
+  const groupMap = new Map<string, GroupedAddressLocation>()
+  for (const pt of points) {
     const houseNumber = readProp(pt.properties, houseKeys)
     const street = readProp(pt.properties, streetKeys)
     if (houseNumber === null || street === null) continue
 
-    seenCoords.add(coordKey)
-    const municipality = readProp(pt.properties, muniKeys)
-    const postalCode = readProp(pt.properties, postalKeys)
-    const centroidType = classifyCentroidType(readProp(pt.properties, centroidKeys))
+    const coordKey = `${pt.latitude.toFixed(6)},${pt.longitude.toFixed(6)}`
+    let group = groupMap.get(coordKey)
+    if (group === undefined) {
+      group = {
+        coordKey,
+        latitude: pt.latitude,
+        longitude: pt.longitude,
+        sourceIds: new Set<string>(),
+        addressByKey: new Map<string, AddressCandidate>(),
+        municipality: null,
+        postalCode: null,
+        centroidType: 'unknown'
+      }
+      groupMap.set(coordKey, group)
+    }
+
+    group.sourceIds.add(pt.id)
+    const addrKey = `${normalizeStreetName(street)}::${normalizeHouseNumber(houseNumber)}`
+    const existingAddr = group.addressByKey.get(addrKey)
+    if (
+      existingAddr === undefined ||
+      houseNumber.localeCompare(existingAddr.houseNumber) < 0
+    ) {
+      group.addressByKey.set(addrKey, { houseNumber, street })
+    }
+
+    const muni = readProp(pt.properties, muniKeys)
+    if (muni !== null && (group.municipality === null || muni.localeCompare(group.municipality) < 0)) {
+      group.municipality = muni
+    }
+    const postal = readProp(pt.properties, postalKeys)
+    if (postal !== null && (group.postalCode === null || postal.localeCompare(group.postalCode) < 0)) {
+      group.postalCode = postal
+    }
+    const centroid = classifyCentroidType(readProp(pt.properties, centroidKeys))
+    if (group.centroidType === 'unknown' && centroid !== 'unknown') {
+      group.centroidType = centroid
+    }
+  }
+
+  const canonicalGroups = [...groupMap.values()]
+    .map((group) => {
+      const sortedIds = [...group.sourceIds].sort((a, b) => a.localeCompare(b))
+      const validAddresses = [...group.addressByKey.values()].sort((a, b) => {
+        const byStreet = a.street.localeCompare(b.street)
+        if (byStreet !== 0) return byStreet
+        return a.houseNumber.localeCompare(b.houseNumber, undefined, {
+          numeric: true
+        })
+      })
+      return {
+        primaryId: sortedIds[0] ?? group.coordKey,
+        sourceIds: sortedIds,
+        coordKey: group.coordKey,
+        latitude: group.latitude,
+        longitude: group.longitude,
+        validAddresses,
+        municipality: group.municipality,
+        postalCode: group.postalCode,
+        centroidType: group.centroidType
+      }
+    })
+    .sort((a, b) => {
+      const byId = a.primaryId.localeCompare(b.primaryId)
+      if (byId !== 0) return byId
+      return a.coordKey.localeCompare(b.coordKey)
+    })
+
+  for (let i = canonicalGroups.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    const a = canonicalGroups[i]
+    const b = canonicalGroups[j]
+    if (a !== undefined && b !== undefined) {
+      canonicalGroups[i] = b
+      canonicalGroups[j] = a
+    }
+  }
+
+  const cases: BenchmarkCase[] = []
+  const selectedGroups = canonicalGroups.slice(0, maxSourcePoints)
+
+  for (const group of selectedGroups) {
     const bearingDeg = Math.round(rng() * 360)
     const countryCode = options.defaultCountryCode?.toUpperCase()
+    const primaryAddr = group.validAddresses[0]
+    if (primaryAddr === undefined) continue
 
-    selected++
+    const uniqueStreets = [...new Set(group.validAddresses.map((c) => c.street))]
+    const primaryStreet = primaryAddr.street
+    const houseSummary =
+      uniqueStreets.length === 1
+        ? group.validAddresses.map((c) => c.houseNumber).join('|')
+        : primaryAddr.houseNumber
+
+    // Measure distance to municipal boundary when reference polygons are supplied.
+    let boundaryDistanceM: number | undefined
+    let boundarySensitive = false
+    if (options.municipalities !== undefined && options.municipalities.length > 0) {
+      const containing = options.municipalities.find((poly) =>
+        pointInGeometry(group.longitude, group.latitude, poly.geometry, poly.bbox)
+      )
+      const matchingMuni =
+        containing ??
+        (group.municipality !== null
+          ? options.municipalities.find((poly) =>
+              citiesMatch(group.municipality ?? '', poly.name)
+            )
+          : undefined)
+      if (matchingMuni !== undefined) {
+        const dist = distanceToGeometryBoundaryMeters(
+          group.latitude,
+          group.longitude,
+          matchingMuni.geometry
+        )
+        boundaryDistanceM = Math.round(dist * 10) / 10
+        boundarySensitive = boundaryDistanceM <= boundaryThresholdM
+      }
+    }
+
+    const multiNote =
+      group.validAddresses.length > 1
+        ? ` (valid addresses at point: ${group.validAddresses.map((c) => `${c.houseNumber} ${c.street}`).join(' | ')})`
+        : ''
+    const boundaryNote = boundarySensitive
+      ? ` [boundary-sensitive: ${boundaryDistanceM}m from municipal boundary]`
+      : ''
+
     for (const offsetM of distances) {
       const displaced =
         offsetM === 0
-          ? { latitude: pt.latitude, longitude: pt.longitude }
-          : destinationPoint(pt.latitude, pt.longitude, bearingDeg, offsetM)
+          ? { latitude: group.latitude, longitude: group.longitude }
+          : destinationPoint(group.latitude, group.longitude, bearingDeg, offsetM)
 
       // 0m points carry authoritative ground truth (`address`, `street`, `postal_code`, `municipality`).
       // Displaced (>0m) points test `address_recovery` under positional noise without claiming
@@ -490,38 +648,52 @@ export function generateAddressPerturbationCases(
         offsetM === 0
           ? {
               ...(countryCode !== undefined ? { countryCode } : {}),
-              ...(municipality !== null ? { municipality } : {}),
-              ...(postalCode !== null ? { postalCode } : {}),
-              street,
-              houseNumber,
+              ...(group.municipality !== null
+                ? { municipality: group.municipality }
+                : {}),
+              ...(group.postalCode !== null
+                ? { postalCode: group.postalCode }
+                : {}),
+              street: primaryStreet,
+              houseNumber: houseSummary,
+              validAddresses: group.validAddresses,
               isWaterOrUninhabited: false
             }
           : {
-              ...(countryCode !== undefined ? { recoveryCountryCode: countryCode } : {}),
-              ...(municipality !== null ? { recoveryMunicipality: municipality } : {}),
-              recoveryStreet: street,
-              recoveryHouseNumber: houseNumber
+              ...(countryCode !== undefined
+                ? { recoveryCountryCode: countryCode }
+                : {}),
+              ...(group.municipality !== null
+                ? { recoveryMunicipality: group.municipality }
+                : {}),
+              recoveryStreet: primaryStreet,
+              recoveryHouseNumber: houseSummary,
+              recoveryValidAddresses: group.validAddresses
             }
 
       cases.push({
-        id: `${slugify(pt.id)}_${offsetM}m`,
+        id: `${slugify(group.primaryId)}_${offsetM}m`,
         latitude: displaced.latitude,
         longitude: displaced.longitude,
-        category: `address_${centroidType}`,
+        category: `address_${group.centroidType}`,
         collection: 'adversarial',
         expected,
         reference: {
           source: options.referenceSource,
-          sourceId: pt.id,
+          sourceId: group.sourceIds.join('|'),
           geometryType: 'Point'
         },
+        ...(offsetM === 0 && boundaryDistanceM !== undefined
+          ? { boundaryDistanceM }
+          : {}),
+        ...(offsetM === 0 && boundarySensitive ? { boundarySensitive: true } : {}),
         perturbationDistanceM: offsetM,
-        sourcePointId: pt.id,
-        centroidType,
+        sourcePointId: group.primaryId,
+        centroidType: group.centroidType,
         notes:
           offsetM === 0
-            ? `Authoritative ${centroidType} address point ${pt.id}`
-            : `Perturbed ${offsetM}m at bearing ${bearingDeg}deg from ${centroidType} address point ${pt.id} (address recovery task)`
+            ? `Authoritative ${group.centroidType} address point ${group.primaryId}${multiNote}${boundaryNote}`
+            : `Perturbed ${offsetM}m at bearing ${bearingDeg}deg from ${group.centroidType} address point ${group.primaryId} (address recovery task)${multiNote}`
       })
     }
   }
@@ -550,22 +722,32 @@ const V2_CSV_HEADERS = [
   'expected_postal_code',
   'expected_street',
   'expected_house_number',
+  'expected_valid_addresses',
   'recovery_country',
   'recovery_municipality',
   'recovery_street',
   'recovery_house_number',
+  'recovery_valid_addresses',
   'is_water_or_uninhabited',
   'reference_source',
   'reference_id',
   'reference_geometry_type',
   'positional_uncertainty_m',
   'boundary_distance_m',
+  'boundary_sensitive',
   'boundary_pair_id',
   'perturbation_distance_m',
   'source_point_id',
   'centroid_type',
   'notes'
 ] as const
+
+function serializeAddressCandidates(
+  candidates: readonly AddressCandidate[] | undefined
+): string | undefined {
+  if (candidates === undefined || candidates.length === 0) return undefined
+  return candidates.map((c) => `${c.houseNumber}::${c.street}`).join('|')
+}
 
 export function serializeV2CasesCsv(cases: readonly BenchmarkCase[]): string {
   const lines: string[] = [V2_CSV_HEADERS.join(',')]
@@ -586,16 +768,19 @@ export function serializeV2CasesCsv(cases: readonly BenchmarkCase[]): string {
         item.expected.postalCode,
         item.expected.street,
         item.expected.houseNumber,
+        serializeAddressCandidates(item.expected.validAddresses),
         item.expected.recoveryCountryCode,
         item.expected.recoveryMunicipality,
         item.expected.recoveryStreet,
         item.expected.recoveryHouseNumber,
+        serializeAddressCandidates(item.expected.recoveryValidAddresses),
         item.expected.isWaterOrUninhabited,
         item.reference?.source,
         item.reference?.sourceId,
         item.reference?.geometryType,
         item.reference?.positionalUncertaintyM,
         item.boundaryDistanceM,
+        item.boundarySensitive,
         item.boundaryPairId,
         item.perturbationDistanceM,
         item.sourcePointId,

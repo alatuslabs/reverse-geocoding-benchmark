@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { loadCoordinates, parseCsv } from './coordinates.ts'
 import {
+  type AddressCandidate,
   BENCHMARK_TASKS,
   type BenchmarkCase,
   type BenchmarkTask,
@@ -44,6 +45,73 @@ export function isScoringProfile(value: string): value is ScoringProfile {
 
 export function sha256Hex(content: string | Uint8Array): string {
   return createHash('sha256').update(content).digest('hex')
+}
+
+export function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value)
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalJson(item)).join(',')}]`
+  }
+  const record = value as Record<string, unknown>
+  const keys = Object.keys(record)
+    .filter((k) => record[k] !== undefined)
+    .sort()
+  return `{${keys
+    .map((k) => `${JSON.stringify(k)}:${canonicalJson(record[k])}`)
+    .join(',')}}`
+}
+
+export function computeReferenceConfigSha256(
+  manifest: SuiteManifest,
+  casesSha256: string
+): string {
+  return sha256Hex(
+    canonicalJson({
+      id: manifest.id,
+      version: manifest.version,
+      collection: manifest.collection,
+      geography: manifest.geography,
+      tasks: manifest.tasks,
+      defaultScoringProfile: manifest.defaultScoringProfile,
+      casesFormat: manifest.casesFormat,
+      casesSha256,
+      profileOverrides: manifest.profileOverrides ?? null
+    })
+  )
+}
+
+function parseAddressCandidates(
+  rawList: string | null,
+  fallbackHouse: string | null,
+  fallbackStreet: string | null
+): readonly AddressCandidate[] | undefined {
+  if (rawList !== null) {
+    const out: AddressCandidate[] = []
+    for (const part of rawList.split('|')) {
+      const trimmed = part.trim()
+      if (trimmed === '') continue
+      const sep = trimmed.indexOf('::')
+      if (sep === -1) continue
+      const houseNumber = trimmed.slice(0, sep).trim()
+      const street = trimmed.slice(sep + 2).trim()
+      if (houseNumber !== '' && street !== '') {
+        out.push({ houseNumber, street })
+      }
+    }
+    if (out.length > 0) return out
+  }
+  if (fallbackHouse !== null && fallbackStreet !== null && fallbackHouse.includes('|')) {
+    const houses = fallbackHouse
+      .split('|')
+      .map((h) => h.trim())
+      .filter((h) => h !== '')
+    if (houses.length > 1) {
+      return houses.map((houseNumber) => ({ houseNumber, street: fallbackStreet }))
+    }
+  }
+  return undefined
 }
 
 function optionalColumn(
@@ -141,6 +209,11 @@ function parseV2CasesCsv(
     const postalCode = optionalColumn(row, headers, 'expected_postal_code')
     const street = optionalColumn(row, headers, 'expected_street')
     const houseNumber = optionalColumn(row, headers, 'expected_house_number')
+    const validAddresses = parseAddressCandidates(
+      optionalColumn(row, headers, 'expected_valid_addresses'),
+      houseNumber,
+      street
+    )
     const recoveryCountryCode = optionalColumn(
       row,
       headers,
@@ -156,6 +229,11 @@ function parseV2CasesCsv(
       row,
       headers,
       'recovery_house_number'
+    )
+    const recoveryValidAddresses = parseAddressCandidates(
+      optionalColumn(row, headers, 'recovery_valid_addresses'),
+      recoveryHouseNumber,
+      recoveryStreet
     )
     const waterRaw = optionalColumn(row, headers, 'is_water_or_uninhabited')
     const isWaterOrUninhabited =
@@ -199,6 +277,13 @@ function parseV2CasesCsv(
       'boundary_distance_m',
       id
     )
+    const boundarySensitiveRaw = optionalColumn(row, headers, 'boundary_sensitive')
+    const boundarySensitive =
+      boundarySensitiveRaw === 'true' || boundarySensitiveRaw === '1'
+        ? true
+        : boundarySensitiveRaw === 'false' || boundarySensitiveRaw === '0'
+          ? false
+          : undefined
     const boundaryPairId = optionalColumn(row, headers, 'boundary_pair_id')
     const perturbationDistanceM = optionalNumber(
       row,
@@ -222,10 +307,12 @@ function parseV2CasesCsv(
         ...(postalCode !== null ? { postalCode } : {}),
         ...(street !== null ? { street } : {}),
         ...(houseNumber !== null ? { houseNumber } : {}),
+        ...(validAddresses !== undefined ? { validAddresses } : {}),
         ...(recoveryCountryCode !== undefined ? { recoveryCountryCode } : {}),
         ...(recoveryMunicipality !== null ? { recoveryMunicipality } : {}),
         ...(recoveryStreet !== null ? { recoveryStreet } : {}),
         ...(recoveryHouseNumber !== null ? { recoveryHouseNumber } : {}),
+        ...(recoveryValidAddresses !== undefined ? { recoveryValidAddresses } : {}),
         ...(isWaterOrUninhabited !== undefined ? { isWaterOrUninhabited } : {})
       },
       ...(refSource !== null
@@ -241,6 +328,7 @@ function parseV2CasesCsv(
           }
         : {}),
       ...(boundaryDistanceM !== undefined ? { boundaryDistanceM } : {}),
+      ...(boundarySensitive !== undefined ? { boundarySensitive } : {}),
       ...(boundaryPairId !== null ? { boundaryPairId } : {}),
       ...(perturbationDistanceM !== undefined ? { perturbationDistanceM } : {}),
       ...(sourcePointId !== null ? { sourcePointId } : {}),
@@ -250,11 +338,31 @@ function parseV2CasesCsv(
   })
 }
 
+export function isProfileAvailableForSuite(
+  manifest: SuiteManifest,
+  profile: ScoringProfile
+): boolean {
+  if (profile === manifest.defaultScoringProfile) return true
+  const overrides = manifest.profileOverrides?.[profile]
+  return overrides !== undefined && Object.keys(overrides).length > 0
+}
+
 export function applyScoringProfile(
   cases: readonly BenchmarkCase[],
   manifest: SuiteManifest,
   profile: ScoringProfile
 ): BenchmarkCase[] {
+  if (!isProfileAvailableForSuite(manifest, profile)) {
+    const available = [
+      manifest.defaultScoringProfile,
+      ...Object.keys(manifest.profileOverrides ?? {}).filter(
+        (key) => key !== manifest.defaultScoringProfile
+      )
+    ]
+    throw new Error(
+      `Scoring profile "${profile}" is not available for suite "${manifest.id}" (available: ${available.join(', ')})`
+    )
+  }
   const overrides = manifest.profileOverrides?.[profile]
   if (overrides === undefined) {
     return [...cases]
@@ -443,11 +551,19 @@ export async function loadSuiteFromManifest(
     cases = parseV2CasesCsv(casesBytes, manifest.collection)
   }
 
+  const manifestSha256 = sha256Hex(canonicalJson(manifest))
+  const referenceConfigSha256 = computeReferenceConfigSha256(
+    manifest,
+    casesSha256
+  )
+
   return {
     manifest,
     manifestPath: absManifest,
+    manifestSha256,
     casesPath,
     casesSha256,
+    referenceConfigSha256,
     cases
   }
 }
@@ -495,11 +611,20 @@ export async function loadLegacyCsvAsSuite(csvPath: string): Promise<LoadedSuite
     }
   })
 
+  const casesSha256 = sha256Hex(casesBytes)
+  const manifestSha256 = sha256Hex(canonicalJson(manifest))
+  const referenceConfigSha256 = computeReferenceConfigSha256(
+    manifest,
+    casesSha256
+  )
+
   return {
     manifest,
     manifestPath: absPath,
+    manifestSha256,
     casesPath: absPath,
-    casesSha256: sha256Hex(casesBytes),
+    casesSha256,
+    referenceConfigSha256,
     cases
   }
 }

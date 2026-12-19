@@ -84,7 +84,7 @@ export function formatTerminalReport(report: EvaluationReport): string {
           'Acc %',
           ...(showCi ? ['95% CI'] : []),
           'Wrong',
-          ...(isAddress ? ['WrongBldg', 'StOnly'] : []),
+          ...(isAddress ? ['WrongBldg', 'Ambig', 'StOnly'] : []),
           'Abstain',
           'Unavail',
           'Malform',
@@ -109,7 +109,11 @@ export function formatTerminalReport(report: EvaluationReport): string {
             ...(showCi ? [formatCi(s)] : []),
             String(s.incorrect),
             ...(isAddress
-              ? [String(s.wrongBuildingCount), String(s.streetOnlyAbstentionCount)]
+              ? [
+                  String(s.wrongBuildingCount),
+                  String(s.ambiguousAddressCount),
+                  String(s.streetOnlyAbstentionCount)
+                ]
               : []),
             String(s.abstention),
             String(s.unavailable),

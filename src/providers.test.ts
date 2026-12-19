@@ -202,6 +202,103 @@ describe('open-water false-pass regressions', () => {
         true
       ).outcome
     ).toBe('false_positive')
+
+    const caseIdOnlyImported = normalizeImportedRecord({ caseId: 'mid_atlantic' })
+    expect(caseIdOnlyImported.status).toBe('malformed')
+    expect(
+      scoreCaseForTask(
+        OPEN_WATER_CASE,
+        caseIdOnlyImported,
+        'water_uninhabited',
+        true
+      ).outcome
+    ).toBe('malformed')
+
+    const errorStatusImported = normalizeImportedRecord({
+      caseId: 'mid_atlantic',
+      status: 'error',
+      message: 'timeout'
+    })
+    expect(errorStatusImported.status).toBe('unavailable')
+    expect(
+      scoreCaseForTask(
+        OPEN_WATER_CASE,
+        errorStatusImported,
+        'water_uninhabited',
+        true
+      ).outcome
+    ).toBe('unavailable')
+
+    const bdcLocalityPostcode = normalizeBigDataCloudResponse({
+      latitude: 42.37,
+      longitude: -71.08,
+      city: '',
+      countryCode: '',
+      locality: 'Cambridge',
+      postcode: '02138'
+    })
+    expect(bdcLocalityPostcode.status).toBe('ok')
+    expect(bdcLocalityPostcode.locality).toBe('Cambridge')
+    expect(bdcLocalityPostcode.postalCode).toBe('02138')
+    expect(
+      scoreCaseForTask(
+        OPEN_WATER_CASE,
+        bdcLocalityPostcode,
+        'water_uninhabited',
+        true
+      ).outcome
+    ).toBe('false_positive')
+
+    const bdcOcean = normalizeBigDataCloudResponse({
+      latitude: 30,
+      longitude: -40,
+      city: '',
+      countryCode: '',
+      locality: 'Atlantic Ocean',
+      postcode: '',
+      localityInfo: { administrative: [], informative: [] }
+    })
+    expect(bdcOcean.status).toBe('empty')
+    expect(
+      scoreCaseForTask(OPEN_WATER_CASE, bdcOcean, 'water_uninhabited', true)
+        .outcome
+    ).toBe('correct')
+  })
+
+  test('BigDataCloud preserves distinct city, locality, and adminLevel 8 while excluding echoed query coordinates from displacement', () => {
+    const normalized = normalizeBigDataCloudResponse(
+      {
+        latitude: 42.3732454,
+        longitude: -71.0878087,
+        countryCode: 'US',
+        principalSubdivision: 'Massachusetts',
+        city: 'Boston',
+        locality: 'Cambridge',
+        postcode: '02141',
+        localityInfo: {
+          administrative: [
+            { name: 'United States of America', adminLevel: 2, order: 2 },
+            { name: 'Massachusetts', adminLevel: 4, order: 6 },
+            { name: 'Boston', adminLevel: 8, order: 7 },
+            { name: 'Middlesex County', adminLevel: 6, order: 8 },
+            { name: 'Cambridge', adminLevel: 8, order: 11 }
+          ]
+        }
+      },
+      { latitude: 42.3732454, longitude: -71.0878087 }
+    )
+
+    expect(normalized.status).toBe('ok')
+    expect(normalized.municipality).toBe('Boston')
+    expect(normalized.locality).toBe('Cambridge')
+    expect(normalized.adminHierarchy).toEqual({
+      admin1: 'Massachusetts',
+      admin2: 'Middlesex County',
+      admin3: 'Cambridge'
+    })
+    expect(normalized.coordinatesEchoed).toBe(true)
+    expect(normalized.returnedCoordinate).toBeUndefined()
+    expect(normalized.displacementM).toBeUndefined()
   })
 })
 

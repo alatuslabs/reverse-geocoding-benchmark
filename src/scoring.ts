@@ -1,4 +1,5 @@
 import {
+  type AddressCandidate,
   type AdminLevelBreakdown,
   type BenchmarkCase,
   type BenchmarkTask,
@@ -160,20 +161,26 @@ export function isCaseApplicableToTask(
     case 'postal_code':
       return exp.postalCode !== undefined && exp.postalCode !== null
     case 'street':
-      return exp.street !== undefined && exp.street !== null
+      return (
+        (exp.street !== undefined && exp.street !== null) ||
+        (exp.validAddresses !== undefined && exp.validAddresses.length > 0)
+      )
     case 'address':
       return (
-        exp.street !== undefined &&
-        exp.street !== null &&
-        exp.houseNumber !== undefined &&
-        exp.houseNumber !== null
+        (exp.validAddresses !== undefined && exp.validAddresses.length > 0) ||
+        (exp.street !== undefined &&
+          exp.street !== null &&
+          exp.houseNumber !== undefined &&
+          exp.houseNumber !== null)
       )
     case 'address_recovery':
       return (
-        exp.recoveryStreet !== undefined &&
-        exp.recoveryStreet !== null &&
-        exp.recoveryHouseNumber !== undefined &&
-        exp.recoveryHouseNumber !== null
+        (exp.recoveryValidAddresses !== undefined &&
+          exp.recoveryValidAddresses.length > 0) ||
+        (exp.recoveryStreet !== undefined &&
+          exp.recoveryStreet !== null &&
+          exp.recoveryHouseNumber !== undefined &&
+          exp.recoveryHouseNumber !== null)
       )
     case 'water_uninhabited':
       return exp.isWaterOrUninhabited === true
@@ -238,29 +245,144 @@ function describeReturnedGeo(response: NormalizedResponse): string {
   return 'non-empty'
 }
 
+type JurisdictionCheckResult =
+  | { readonly kind: 'ok' }
+  | { readonly kind: 'mismatch'; readonly reason: string }
+  | { readonly kind: 'missing'; readonly reason: string }
+
 function checkJurisdiction(
   expectedCountry: string | null | undefined,
   expectedMunicipality: string | null | undefined,
   response: NormalizedResponse
-): string | null {
+): JurisdictionCheckResult {
   const expCountry = expectedCountry?.toUpperCase() ?? null
   const actCountry = response.countryCode?.toUpperCase() ?? null
-  if (expCountry !== null && actCountry !== null && actCountry !== expCountry) {
-    return `Wrong country: expected ${expCountry}, got ${actCountry}`
+  if (expCountry !== null) {
+    if (actCountry === null) {
+      return {
+        kind: 'missing',
+        reason: `Missing country code required to verify jurisdiction (expected ${expCountry})`
+      }
+    }
+    if (actCountry !== expCountry) {
+      return {
+        kind: 'mismatch',
+        reason: `Wrong country: expected ${expCountry}, got ${actCountry}`
+      }
+    }
   }
   const expMuni = expectedMunicipality ?? null
   const actMuni = response.municipality ?? response.locality
-  if (expMuni !== null && actMuni !== null && !citiesMatch(expMuni, actMuni)) {
-    return `Wrong municipality: expected ${expMuni}, got ${actMuni}`
+  if (expMuni !== null) {
+    if (actMuni === null) {
+      return {
+        kind: 'missing',
+        reason: `Missing municipality required to verify jurisdiction (expected ${expMuni})`
+      }
+    }
+    if (!citiesMatch(expMuni, actMuni)) {
+      return {
+        kind: 'mismatch',
+        reason: `Wrong municipality: expected ${expMuni}, got ${actMuni}`
+      }
+    }
   }
-  return null
+  return { kind: 'ok' }
+}
+
+function resolveValidAddresses(
+  explicit: readonly AddressCandidate[] | undefined,
+  fallbackHouse: string | null | undefined,
+  fallbackStreet: string | null | undefined
+): readonly AddressCandidate[] {
+  if (explicit !== undefined && explicit.length > 0) {
+    return explicit
+  }
+  if (fallbackHouse && fallbackStreet) {
+    const houses = fallbackHouse
+      .split('|')
+      .map((h) => h.trim())
+      .filter((h) => h !== '')
+    if (houses.length > 0) {
+      return houses.map((houseNumber) => ({ houseNumber, street: fallbackStreet }))
+    }
+  }
+  return []
+}
+
+function formatValidAddressSet(candidates: readonly AddressCandidate[]): string {
+  if (candidates.length === 0) return ''
+  const byStreet = new Map<string, string[]>()
+  for (const cand of candidates) {
+    const list = byStreet.get(cand.street) ?? []
+    list.push(cand.houseNumber)
+    byStreet.set(cand.street, list)
+  }
+  return [...byStreet.entries()]
+    .map(([street, houses]) => `${houses.join('/')} ${street}`)
+    .join(' | ')
+}
+
+type HouseMatchEvaluation =
+  | { readonly kind: 'exact' }
+  | { readonly kind: 'ambiguous'; readonly reason: string }
+  | { readonly kind: 'wrong_building' }
+
+function evaluateHouseNumberMatch(
+  actualHouse: string,
+  validHouseNumbers: readonly string[]
+): HouseMatchEvaluation {
+  const validSet = new Set(validHouseNumbers.map(normalizeHouseNumber))
+  const normalizedActual = normalizeHouseNumber(actualHouse)
+  if (validSet.has(normalizedActual)) {
+    return { kind: 'exact' }
+  }
+
+  // Handle multi-number strings returned by OSM/geocoders such as "23;25", "23, 25", or "23/25".
+  const discreteTokens = actualHouse
+    .split(/[;,/&]+/)
+    .map(normalizeHouseNumber)
+    .filter((token) => token !== '')
+  if (discreteTokens.length > 1) {
+    const matched = discreteTokens.filter((token) => validSet.has(token))
+    if (matched.length === discreteTokens.length) {
+      return { kind: 'exact' }
+    }
+    if (matched.length > 0) {
+      return {
+        kind: 'ambiguous',
+        reason: `Ambiguous multi-number address: got "${actualHouse}" (matches ${matched.join(', ')} but includes unlisted numbers; expected ${validHouseNumbers.join(' / ')})`
+      }
+    }
+    return { kind: 'wrong_building' }
+  }
+
+  // Handle numeric ranges such as "21-25" that span one or more valid house numbers.
+  const rangeMatch = /^(\d+)-(\d+)$/.exec(normalizedActual)
+  if (rangeMatch !== null) {
+    const start = Number(rangeMatch[1])
+    const end = Number(rangeMatch[2])
+    if (Number.isInteger(start) && Number.isInteger(end) && start < end && end - start <= 20) {
+      const validInts = validHouseNumbers
+        .map((h) => (/^\d+$/.test(normalizeHouseNumber(h)) ? Number(normalizeHouseNumber(h)) : null))
+        .filter((n): n is number => n !== null)
+      const inRange = validInts.filter((n) => n >= start && n <= end)
+      if (inRange.length > 0) {
+        return {
+          kind: 'ambiguous',
+          reason: `Ambiguous house-number range: got "${actualHouse}" spanning valid number(s) ${inRange.join(', ')} (expected ${validHouseNumbers.join(' / ')})`
+        }
+      }
+    }
+  }
+
+  return { kind: 'wrong_building' }
 }
 
 function scoreAddressMatch(options: {
   readonly caseId: string
   readonly task: 'address' | 'address_recovery'
-  readonly expectedHouse: string
-  readonly expectedStreet: string
+  readonly validAddresses: readonly AddressCandidate[]
   readonly expectedMunicipality?: string | null
   readonly expectedCountry?: string | null
   readonly response: NormalizedResponse
@@ -268,17 +390,16 @@ function scoreAddressMatch(options: {
   const {
     caseId,
     task,
-    expectedHouse,
-    expectedStreet,
+    validAddresses,
     expectedMunicipality,
     expectedCountry,
     response
   } = options
-  const expectedLabel = `${expectedHouse} ${expectedStreet}`.trim()
+  const expectedLabel = formatValidAddressSet(validAddresses)
   const actualStreet = response.street ?? null
   const actualHouse = response.houseNumber ?? null
   const displacement =
-    response.displacementM !== undefined
+    response.coordinatesEchoed !== true && response.displacementM !== undefined
       ? { displacementM: response.displacementM }
       : {}
 
@@ -294,70 +415,107 @@ function scoreAddressMatch(options: {
   }
 
   const actualLabel = [actualHouse, actualStreet].filter(Boolean).join(' ')
-  const jurisdictionError = checkJurisdiction(
+  const jurisdiction = checkJurisdiction(
     expectedCountry,
     expectedMunicipality,
     response
   )
-  if (jurisdictionError !== null) {
+  if (jurisdiction.kind === 'missing') {
+    return {
+      caseId,
+      task,
+      outcome: 'abstention',
+      expectedValue: expectedLabel,
+      actualValue: describeReturnedGeo(response),
+      reason: jurisdiction.reason,
+      streetMatched: false,
+      wrongBuilding: false,
+      ambiguousAddress: false,
+      ...displacement
+    }
+  }
+  if (jurisdiction.kind === 'mismatch') {
     return {
       caseId,
       task,
       outcome: 'incorrect',
       expectedValue: expectedLabel,
       actualValue: describeReturnedGeo(response),
-      reason: jurisdictionError,
+      reason: jurisdiction.reason,
       streetMatched: false,
       wrongBuilding: false,
+      ambiguousAddress: false,
       ...displacement
     }
   }
 
-  const streetMatched =
-    actualStreet !== null &&
-    normalizeStreetName(expectedStreet) === normalizeStreetName(actualStreet)
-  const houseMatched =
-    actualHouse !== null &&
-    normalizeHouseNumber(expectedHouse) === normalizeHouseNumber(actualHouse)
-
-  if (streetMatched && houseMatched) {
-    return {
-      caseId,
-      task,
-      outcome: 'correct',
-      expectedValue: expectedLabel,
-      actualValue: actualLabel,
-      reason: null,
-      streetMatched: true,
-      wrongBuilding: false,
-      ...displacement
-    }
-  }
+  const matchingStreetCandidates =
+    actualStreet === null
+      ? []
+      : validAddresses.filter(
+          (cand) =>
+            normalizeStreetName(cand.street) === normalizeStreetName(actualStreet)
+        )
+  const streetMatched = matchingStreetCandidates.length > 0
 
   if (streetMatched && actualHouse === null) {
+    const matchedStreetName = matchingStreetCandidates[0]?.street ?? actualStreet ?? ''
     return {
       caseId,
       task,
       outcome: 'abstention',
       expectedValue: expectedLabel,
       actualValue: actualLabel,
-      reason: `Street matched (${expectedStreet}), but house number was omitted`,
+      reason: `Street matched (${matchedStreetName}), but house number was omitted`,
       streetMatched: true,
       wrongBuilding: false,
+      ambiguousAddress: false,
       ...displacement
     }
   }
 
-  if (streetMatched && !houseMatched) {
+  if (streetMatched && actualHouse !== null) {
+    const validHouses = matchingStreetCandidates.map((c) => c.houseNumber)
+    const evalResult = evaluateHouseNumberMatch(actualHouse, validHouses)
+    if (evalResult.kind === 'exact') {
+      return {
+        caseId,
+        task,
+        outcome: 'correct',
+        expectedValue: expectedLabel,
+        actualValue: actualLabel,
+        reason: null,
+        streetMatched: true,
+        wrongBuilding: false,
+        ambiguousAddress: false,
+        ...displacement
+      }
+    }
+    if (evalResult.kind === 'ambiguous') {
+      return {
+        caseId,
+        task,
+        outcome: 'incorrect',
+        expectedValue: expectedLabel,
+        actualValue: actualLabel,
+        reason: evalResult.reason,
+        streetMatched: true,
+        wrongBuilding: false,
+        ambiguousAddress: true,
+        ...displacement
+      }
+    }
+    const matchedStreetName = matchingStreetCandidates[0]?.street ?? actualStreet ?? ''
     return {
       caseId,
       task,
       outcome: 'incorrect',
       expectedValue: expectedLabel,
       actualValue: actualLabel,
-      reason: `Correct street (${expectedStreet}), wrong building: expected ${expectedHouse}, got ${actualHouse}`,
+      reason: `Correct street (${matchedStreetName}), wrong building: expected ${validHouses.join(' / ')}, got ${actualHouse}`,
       streetMatched: true,
       wrongBuilding: true,
+      ambiguousAddress: false,
       ...displacement
     }
   }
@@ -371,6 +529,7 @@ function scoreAddressMatch(options: {
     reason: `Expected address ${expectedLabel}, got ${actualLabel}`,
     streetMatched: false,
     wrongBuilding: false,
+    ambiguousAddress: false,
     ...displacement
   }
 }
@@ -416,7 +575,7 @@ export function scoreCaseForTask(
 
   const exp = item.expected
   const displacement =
-    response.displacementM !== undefined
+    response.coordinatesEchoed !== true && response.displacementM !== undefined
       ? { displacementM: response.displacementM }
       : {}
 
@@ -667,15 +826,26 @@ export function scoreCaseForTask(
           reason: `Missing postal code: expected ${expected ?? 'null'}`
         }
       }
-      const jurisdictionError = checkJurisdiction(exp.countryCode, null, response)
-      if (jurisdictionError !== null) {
+      const jurisdiction = checkJurisdiction(exp.countryCode, null, response)
+      if (jurisdiction.kind === 'missing') {
+        return {
+          caseId: item.id,
+          task,
+          outcome: 'abstention',
+          expectedValue: expected,
+          actualValue: `${actual} (country: null)`,
+          reason: jurisdiction.reason,
+          ...displacement
+        }
+      }
+      if (jurisdiction.kind === 'mismatch') {
         return {
           caseId: item.id,
           task,
           outcome: 'incorrect',
           expectedValue: expected,
           actualValue: `${actual} (${response.countryCode ?? 'null'})`,
-          reason: jurisdictionError,
+          reason: jurisdiction.reason,
           ...displacement
         }
       }
@@ -696,7 +866,13 @@ export function scoreCaseForTask(
     }
 
     case 'street': {
-      const expected = exp.street ?? null
+      const validStreets =
+        exp.validAddresses !== undefined && exp.validAddresses.length > 0
+          ? [...new Set(exp.validAddresses.map((c) => c.street))]
+          : exp.street
+            ? [exp.street]
+            : []
+      const expected = validStreets.join(' | ') || null
       const actual = response.street ?? null
       if (actual === null) {
         return {
@@ -708,26 +884,39 @@ export function scoreCaseForTask(
           reason: `Missing street: expected ${expected ?? 'null'}`
         }
       }
-      const jurisdictionError = checkJurisdiction(
+      const jurisdiction = checkJurisdiction(
         exp.countryCode,
         exp.municipality,
         response
       )
-      if (jurisdictionError !== null) {
+      if (jurisdiction.kind === 'missing') {
+        return {
+          caseId: item.id,
+          task,
+          outcome: 'abstention',
+          expectedValue: expected,
+          actualValue: describeReturnedGeo(response),
+          reason: jurisdiction.reason,
+          streetMatched: false,
+          ...displacement
+        }
+      }
+      if (jurisdiction.kind === 'mismatch') {
         return {
           caseId: item.id,
           task,
           outcome: 'incorrect',
           expectedValue: expected,
           actualValue: describeReturnedGeo(response),
-          reason: jurisdictionError,
+          reason: jurisdiction.reason,
           streetMatched: false,
           ...displacement
         }
       }
-      const matched =
-        expected !== null &&
-        normalizeStreetName(expected) === normalizeStreetName(actual)
+      const matched = validStreets.some(
+        (candidate) =>
+          normalizeStreetName(candidate) === normalizeStreetName(actual)
+      )
       return {
         caseId: item.id,
         task,
@@ -746,8 +935,11 @@ export function scoreCaseForTask(
       return scoreAddressMatch({
         caseId: item.id,
         task: 'address',
-        expectedHouse: exp.houseNumber ?? '',
-        expectedStreet: exp.street ?? '',
+        validAddresses: resolveValidAddresses(
+          exp.validAddresses,
+          exp.houseNumber,
+          exp.street
+        ),
         expectedMunicipality: exp.municipality,
         expectedCountry: exp.countryCode,
         response
@@ -757,8 +949,11 @@ export function scoreCaseForTask(
       return scoreAddressMatch({
         caseId: item.id,
         task: 'address_recovery',
-        expectedHouse: exp.recoveryHouseNumber ?? '',
-        expectedStreet: exp.recoveryStreet ?? '',
+        validAddresses: resolveValidAddresses(
+          exp.recoveryValidAddresses,
+          exp.recoveryHouseNumber,
+          exp.recoveryStreet
+        ),
         expectedMunicipality: exp.recoveryMunicipality,
         expectedCountry: exp.recoveryCountryCode,
         response
@@ -788,15 +983,30 @@ function expectedDisplayValue(
         .join(' / ') || null
     case 'postal_code':
       return exp.postalCode ?? null
-    case 'street':
-      return exp.street ?? null
+    case 'street': {
+      const streets =
+        exp.validAddresses !== undefined && exp.validAddresses.length > 0
+          ? [...new Set(exp.validAddresses.map((c) => c.street))]
+          : exp.street
+            ? [exp.street]
+            : []
+      return streets.join(' | ') || null
+    }
     case 'address':
-      return [exp.houseNumber, exp.street].filter(Boolean).join(' ') || null
+      return (
+        formatValidAddressSet(
+          resolveValidAddresses(exp.validAddresses, exp.houseNumber, exp.street)
+        ) || null
+      )
     case 'address_recovery':
       return (
-        [exp.recoveryHouseNumber, exp.recoveryStreet]
-          .filter(Boolean)
-          .join(' ') || null
+        formatValidAddressSet(
+          resolveValidAddresses(
+            exp.recoveryValidAddresses,
+            exp.recoveryHouseNumber,
+            exp.recoveryStreet
+          )
+        ) || null
       )
     case 'water_uninhabited':
       return null
@@ -940,6 +1150,7 @@ export function summarizeProviderForTask(
   let malformed = 0
   let crossBorderErrors = 0
   let wrongBuildingCount = 0
+  let ambiguousAddressCount = 0
   let streetOnlyAbstentionCount = 0
   let hierarchyMismatchCount = 0
   const displacements: number[] = []
@@ -953,6 +1164,7 @@ export function summarizeProviderForTask(
         incorrect++
         if (task === 'country') crossBorderErrors++
         if (entry.wrongBuilding === true) wrongBuildingCount++
+        if (entry.ambiguousAddress === true) ambiguousAddressCount++
         if (entry.hierarchyMismatch === true) hierarchyMismatchCount++
         break
       case 'abstention':
@@ -1048,6 +1260,7 @@ export function summarizeProviderForTask(
         : null,
     crossBorderErrors,
     wrongBuildingCount,
+    ambiguousAddressCount,
     streetOnlyAbstentionCount,
     hierarchyMismatchCount,
     medianDisplacementM: median(displacements),

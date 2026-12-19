@@ -149,6 +149,7 @@ Generator options:
   --uncertainty <m>          Exclude transect distances <= reference uncertainty (m)
   --max-stations <n>         Max boundary transect stations (default: 25)
   --max-points <n>           Max address source points (default: 50)
+  --municipalities <path>    Optional municipality polygon GeoJSON to measure boundary distance and flag boundary-sensitive address points
   --seed <n>                 Deterministic PRNG seed (default: 20261219)
 
 Environment:
@@ -372,7 +373,9 @@ async function handleRun(argv: readonly string[]): Promise<void> {
       version: loadedSuite.manifest.version,
       collection: loadedSuite.manifest.collection,
       geography: loadedSuite.manifest.geography,
+      manifestSha256: loadedSuite.manifestSha256,
       casesSha256: loadedSuite.casesSha256,
+      referenceConfigSha256: loadedSuite.referenceConfigSha256,
       caseCount: cases.length,
       tasks: [...loadedSuite.manifest.tasks]
     },
@@ -543,6 +546,9 @@ async function handleGeneratePerturbations(argv: readonly string[]): Promise<voi
       country: { type: 'string' },
       distances: { type: 'string' },
       'max-points': { type: 'string', default: '50' },
+      municipalities: { type: 'string' },
+      'muni-name-prop': { type: 'string' },
+      'muni-id-prop': { type: 'string' },
       seed: { type: 'string', default: '20261219' },
       help: { type: 'boolean', default: false }
     }
@@ -557,6 +563,14 @@ async function handleGeneratePerturbations(argv: readonly string[]): Promise<voi
   }
 
   const points = await loadAddressPointFeatures(values.input)
+  const municipalities =
+    values.municipalities !== undefined
+      ? await loadPolygonFeatures(values.municipalities, {
+          nameProperty: values['muni-name-prop'],
+          idProperty: values['muni-id-prop'],
+          defaultCountryCode: values.country
+        })
+      : undefined
   const suiteId = values['suite-id'] ?? `address-perturbation-${values.geography}`
   const distances = parseNumberList(values.distances) ?? [
     ...DEFAULT_PERTURBATION_DISTANCES_M
@@ -570,7 +584,8 @@ async function handleGeneratePerturbations(argv: readonly string[]): Promise<voi
     distancesM: distances,
     maxSourcePoints: Number(values['max-points'] ?? '50'),
     seed: Number(values.seed ?? '20261219'),
-    defaultCountryCode: values.country
+    defaultCountryCode: values.country,
+    municipalities
   })
 
   const tasks: BenchmarkTask[] = []
@@ -632,6 +647,11 @@ function handleListProviders(): void {
       `${cap.id} (${cap.kind}, ${cap.deploymentScale}): ${cap.label}`
     )
     console.log(`  tasks: ${cap.supportedTasks.join(', ')}`)
+    if (cap.extractionRule !== undefined) {
+      console.log(
+        `  extraction (${cap.extractionRuleVersion ?? cap.configVersion}): ${cap.extractionRule}`
+      )
+    }
     console.log(`  notes: ${cap.algorithmNote}`)
   }
 }

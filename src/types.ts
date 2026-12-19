@@ -1,5 +1,5 @@
 export const SCHEMA_VERSION = '2.0.0'
-export const SCORING_SPEC_VERSION = '2.0.0'
+export const SCORING_SPEC_VERSION = '2.1.0'
 
 export const BENCHMARK_TASKS = [
   'country',
@@ -93,6 +93,11 @@ export type AdminHierarchy = {
   readonly sublocality?: string | null
 }
 
+export type AddressCandidate = {
+  readonly houseNumber: string
+  readonly street: string
+}
+
 export type CaseExpectations = {
   readonly countryCode?: string | null
   readonly municipality?: string | null
@@ -101,10 +106,13 @@ export type CaseExpectations = {
   readonly postalCode?: string | null
   readonly street?: string | null
   readonly houseNumber?: string | null
+  /** All valid (houseNumber, street) combinations at this exact reference location. */
+  readonly validAddresses?: readonly AddressCandidate[]
   readonly recoveryCountryCode?: string | null
   readonly recoveryMunicipality?: string | null
   readonly recoveryStreet?: string | null
   readonly recoveryHouseNumber?: string | null
+  readonly recoveryValidAddresses?: readonly AddressCandidate[]
   readonly isWaterOrUninhabited?: boolean
 }
 
@@ -117,6 +125,7 @@ export type BenchmarkCase = {
   readonly expected: CaseExpectations
   readonly reference?: ReferenceProvenance
   readonly boundaryDistanceM?: number
+  readonly boundarySensitive?: boolean
   readonly boundaryPairId?: string
   readonly perturbationDistanceM?: number
   readonly sourcePointId?: string
@@ -154,8 +163,10 @@ export type SuiteManifest = {
 export type LoadedSuite = {
   readonly manifest: SuiteManifest
   readonly manifestPath: string
+  readonly manifestSha256: string
   readonly casesPath: string
   readonly casesSha256: string
+  readonly referenceConfigSha256: string
   readonly cases: readonly BenchmarkCase[]
 }
 
@@ -169,6 +180,8 @@ export type ProviderCapabilities = {
   readonly kind: ProviderKind
   readonly deploymentScale: DeploymentScale
   readonly configVersion: string
+  readonly extractionRuleVersion?: string
+  readonly extractionRule?: string
   readonly supportedTasks: readonly BenchmarkTask[]
   readonly algorithmNote: string
 }
@@ -184,6 +197,7 @@ export type NormalizedResponse = {
   readonly houseNumber?: string | null
   readonly formattedAddress?: string | null
   readonly returnedCoordinate?: GeoPoint
+  readonly coordinatesEchoed?: boolean
   readonly displacementM?: number
   readonly distanceKm?: number
   readonly featureType?: string
@@ -216,7 +230,9 @@ export type RunArchive = {
     readonly version: string
     readonly collection: SuiteCollection
     readonly geography: string
+    readonly manifestSha256?: string
     readonly casesSha256: string
+    readonly referenceConfigSha256?: string
     readonly caseCount: number
     readonly tasks: readonly BenchmarkTask[]
   }
@@ -233,6 +249,7 @@ export type TaskScoreEntry = {
   readonly displacementM?: number
   readonly streetMatched?: boolean
   readonly wrongBuilding?: boolean
+  readonly ambiguousAddress?: boolean
   readonly hierarchyMismatch?: boolean
   readonly levelResults?: Readonly<Record<'admin1' | 'admin2' | 'admin3', boolean>>
 }
@@ -293,6 +310,7 @@ export type ProviderTaskSummary = {
   readonly wilsonCi95: ConfidenceInterval | null
   readonly crossBorderErrors: number
   readonly wrongBuildingCount: number
+  readonly ambiguousAddressCount: number
   readonly streetOnlyAbstentionCount: number
   readonly hierarchyMismatchCount: number
   readonly medianDisplacementM: number | null

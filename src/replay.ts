@@ -277,6 +277,12 @@ function parseV2ProviderRuns(
           ? prov.deploymentScale
           : 'small_sample_only',
       configVersion: asString(prov.configVersion) ?? '2.0.0',
+      ...(asString(prov.extractionRuleVersion) !== null
+        ? { extractionRuleVersion: asString(prov.extractionRuleVersion) ?? undefined }
+        : {}),
+      ...(asString(prov.extractionRule) !== null
+        ? { extractionRule: asString(prov.extractionRule) ?? undefined }
+        : {}),
       supportedTasks,
       algorithmNote: asString(prov.algorithmNote) ?? ''
     }
@@ -335,6 +341,7 @@ function parseV2ProviderRuns(
         ...(retLat !== undefined && retLon !== undefined
           ? { returnedCoordinate: { latitude: retLat, longitude: retLon } }
           : {}),
+        ...(r.coordinatesEchoed === true ? { coordinatesEchoed: true } : {}),
         ...(asNumber(r.displacementM) !== undefined
           ? { displacementM: asNumber(r.displacementM) }
           : {}),
@@ -413,13 +420,18 @@ export async function loadRunArchive(archivePath: string): Promise<{
         `Archive ${absPath} is missing a valid scoringProfile (got "${String(raw.scoringProfile)}")`
       )
     }
+    const scoringSpecVersion = asString(raw.scoringSpecVersion)
+    if (scoringSpecVersion === null) {
+      throw new Error(
+        `Archive ${absPath} is missing scoringSpecVersion`
+      )
+    }
 
     const archive: RunArchive = {
       schemaVersion: String(raw.schemaVersion),
       generatedAt: asString(raw.generatedAt) ?? new Date(0).toISOString(),
       scoringProfile: profileRaw,
-      scoringSpecVersion:
-        asString(raw.scoringSpecVersion) ?? SCORING_SPEC_VERSION,
+      scoringSpecVersion,
       evaluatedTasks,
       suite: {
         id: asString(suiteRaw.id) ?? 'unknown',
@@ -430,7 +442,16 @@ export async function loadRunArchive(archivePath: string): Promise<{
             ? suiteRaw.collection
             : 'adversarial',
         geography: asString(suiteRaw.geography) ?? 'unknown',
+        ...(asString(suiteRaw.manifestSha256) !== null
+          ? { manifestSha256: asString(suiteRaw.manifestSha256) ?? undefined }
+          : {}),
         casesSha256: asString(suiteRaw.casesSha256) ?? '',
+        ...(asString(suiteRaw.referenceConfigSha256) !== null
+          ? {
+              referenceConfigSha256:
+                asString(suiteRaw.referenceConfigSha256) ?? undefined
+            }
+          : {}),
         caseCount: asNumber(suiteRaw.caseCount) ?? 0,
         tasks: suiteTasks
       },
@@ -468,14 +489,24 @@ export async function replayArchive(options: {
 
   let cases: readonly BenchmarkCase[]
   if (isLegacy) {
+    let loadedSuite
     try {
-      const loadedSuite = await resolveSuite(suiteRef, options.repoRoot)
+      loadedSuite = await resolveSuite(suiteRef, options.repoRoot)
+    } catch {
+      loadedSuite = undefined
+    }
+    if (loadedSuite !== undefined) {
       cases = applyScoringProfile(
         loadedSuite.cases,
         loadedSuite.manifest,
         effectiveProfile
       )
-    } catch {
+    } else {
+      if (effectiveProfile !== 'historical-2026-12') {
+        throw new Error(
+          `Cannot apply scoring profile "${effectiveProfile}" to legacy archive ${options.archivePath}: failed to resolve suite "${suiteRef}". Pass --suite <path/to/suite.json> to load profile overrides.`
+        )
+      }
       if (embeddedCases === undefined) {
         throw new Error(
           `Could not resolve suite "${suiteRef}" for legacy archive ${options.archivePath}`
@@ -495,17 +526,35 @@ export async function replayArchive(options: {
     }
 
     if (options.allowSuiteMismatch !== true) {
+      if (archive.scoringSpecVersion !== SCORING_SPEC_VERSION) {
+        throw new Error(
+          `Scoring spec version mismatch for archive ${options.archivePath}: archive recorded ${archive.scoringSpecVersion}, current runner is ${SCORING_SPEC_VERSION}. Pass --allow-suite-mismatch to re-score under the current specification.`
+        )
+      }
       if (loadedSuite.manifest.version !== archive.suite.version) {
         throw new Error(
           `Suite version mismatch for "${loadedSuite.manifest.id}": archive recorded ${archive.suite.version}, resolved ${loadedSuite.manifest.version}. Pass --allow-suite-mismatch to override.`
         )
       }
-      if (
-        archive.suite.casesSha256 !== '' &&
-        loadedSuite.casesSha256 !== archive.suite.casesSha256
-      ) {
+      if (archive.suite.casesSha256 === '') {
+        throw new Error(
+          `Archive ${options.archivePath} is missing suite.casesSha256 and cannot be verified. Pass --allow-suite-mismatch to override.`
+        )
+      }
+      if (loadedSuite.casesSha256 !== archive.suite.casesSha256) {
         throw new Error(
           `Suite cases SHA-256 mismatch for "${loadedSuite.manifest.id}": archive recorded ${archive.suite.casesSha256.slice(0, 12)}, resolved ${loadedSuite.casesSha256.slice(0, 12)}. Pass --allow-suite-mismatch to override.`
+        )
+      }
+      const recordedRefHash = archive.suite.referenceConfigSha256 ?? ''
+      if (recordedRefHash === '') {
+        throw new Error(
+          `Archive ${options.archivePath} is missing suite.referenceConfigSha256 (manifest + overrides + cases digest) and cannot verify profile overrides. Pass --allow-suite-mismatch to override.`
+        )
+      }
+      if (loadedSuite.referenceConfigSha256 !== recordedRefHash) {
+        throw new Error(
+          `Reference config SHA-256 mismatch for "${loadedSuite.manifest.id}": archive recorded ${recordedRefHash.slice(0, 12)}, resolved ${loadedSuite.referenceConfigSha256.slice(0, 12)} (suite manifest or scoring overrides changed). Pass --allow-suite-mismatch to override.`
         )
       }
     }

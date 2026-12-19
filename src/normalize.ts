@@ -296,9 +296,36 @@ export function normalizePhotonResponse(
   }
 }
 
+const OFFSHORE_OR_WATER_RE =
+  /\b(ocean|offshore|international waters|high seas|english channel|north sea|mediterranean sea|arabian sea|caribbean sea|baltic sea|tasman sea|coral sea|south china sea|bering sea|red sea|black sea|pacific|atlantic|indian ocean|arctic ocean|southern ocean)\b/i
+
+function isBigDataCloudWaterPayload(
+  body: Record<string, unknown>,
+  locality: string | null
+): boolean {
+  if (locality === null) return true
+  if (OFFSHORE_OR_WATER_RE.test(locality)) return true
+  if (isRecord(body.localityInfo) && Array.isArray(body.localityInfo.informative)) {
+    for (const item of body.localityInfo.informative) {
+      if (!isRecord(item)) continue
+      const name = asNonEmptyString(item.name)
+      const desc = asNonEmptyString(item.description)
+      if (
+        name !== null &&
+        name.toLowerCase() === locality.toLowerCase() &&
+        desc !== null &&
+        /\b(ocean|sea|water|offshore|channel|strait)\b/i.test(desc)
+      ) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 export function normalizeBigDataCloudResponse(
   body: unknown,
-  query?: GeoPoint
+  _query?: GeoPoint
 ): NormalizedResponse {
   if (!isRecord(body)) {
     return errorResponse('malformed', 'Unexpected JSON shape', body)
@@ -331,34 +358,54 @@ export function normalizeBigDataCloudResponse(
   const admin1 = asNonEmptyString(body.principalSubdivision)
 
   let admin2: string | null = null
+  let admin3: string | null = null
+  let maxAdmin8Order = Number.NEGATIVE_INFINITY
+  let hasAdminEntries = false
   if (isRecord(body.localityInfo) && Array.isArray(body.localityInfo.administrative)) {
     for (const item of body.localityInfo.administrative) {
       if (!isRecord(item)) continue
+      const name = asNonEmptyString(item.name)
+      if (name !== null) hasAdminEntries = true
       if (item.adminLevel === 6 && admin2 === null) {
-        admin2 = asNonEmptyString(item.name)
+        admin2 = name
+      }
+      if (item.adminLevel === 8 && name !== null) {
+        const order = asFiniteNumber(item.order) ?? 0
+        if (order >= maxAdmin8Order) {
+          maxAdmin8Order = order
+          admin3 = name
+        }
       }
     }
   }
 
+  const adminHierarchy = buildAdminHierarchy({ admin1, admin2, admin3 })
   const note =
     locality !== null && locality !== city ? `locality: ${locality}` : undefined
 
-  if (city === null && countryCode === null) {
+  // Only treat as validated empty/open-water when every land/admin/postal field is absent
+  // and any remaining locality string is absent or an explicit offshore/ocean region.
+  if (
+    city === null &&
+    countryCode === null &&
+    postalCode === null &&
+    adminHierarchy === undefined &&
+    !hasAdminEntries &&
+    isBigDataCloudWaterPayload(body, locality)
+  ) {
     return emptyResponse(body, note)
   }
 
-  const adminHierarchy = buildAdminHierarchy({ admin1, admin2 })
+  // BigDataCloud's free reverse-geocode-client endpoint echoes the query coordinates verbatim
+  // rather than returning a geocoded feature centroid; exclude them from displacement metrics.
   return {
     status: 'ok',
     countryCode,
     municipality: city,
-    locality: city ?? locality,
+    locality,
     ...(adminHierarchy !== undefined ? { adminHierarchy } : {}),
     ...(postalCode !== null ? { postalCode } : {}),
-    ...withDisplacement(query, {
-      latitude: body.latitude,
-      longitude: body.longitude
-    }),
+    coordinatesEchoed: true,
     ...(note !== undefined ? { note } : {}),
     raw: body
   }
@@ -728,14 +775,32 @@ export function normalizeImportedRecord(
     return errorResponse('unavailable', error, record)
   }
 
-  const rawStatus = asNonEmptyString(record.status)
+  const rawStatus = asNonEmptyString(record.status)?.toLowerCase() ?? null
   if (
-    rawStatus === 'unavailable' ||
-    rawStatus === 'malformed' ||
-    rawStatus === 'unsupported'
+    rawStatus === 'error' ||
+    rawStatus === 'timeout' ||
+    rawStatus === 'unavailable'
   ) {
+    return errorResponse(
+      'unavailable',
+      asNonEmptyString(record.message) ??
+        asNonEmptyString(record.note) ??
+        `Imported record reported status "${rawStatus}"`,
+      record
+    )
+  }
+  if (rawStatus === 'malformed') {
+    return errorResponse(
+      'malformed',
+      asNonEmptyString(record.message) ??
+        asNonEmptyString(record.note) ??
+        'Imported record marked malformed',
+      record
+    )
+  }
+  if (rawStatus === 'unsupported') {
     return {
-      status: rawStatus,
+      status: 'unsupported',
       countryCode: null,
       municipality: null,
       locality: null,
@@ -745,17 +810,21 @@ export function normalizeImportedRecord(
       raw: record
     }
   }
+  if (rawStatus !== null && rawStatus !== 'ok' && rawStatus !== 'empty') {
+    return errorResponse(
+      'malformed',
+      `Unrecognized imported record status "${rawStatus}"`,
+      record
+    )
+  }
 
   const countryCode =
     asCountryCode(record.countryCode) ?? asCountryCode(record.country_code)
-  const municipality =
-    asNonEmptyString(record.municipality) ??
-    asNonEmptyString(record.city) ??
-    null
-  const locality =
-    asNonEmptyString(record.locality) ??
-    asNonEmptyString(record.city) ??
-    municipality
+  const rawCity = asNonEmptyString(record.city)
+  const rawMuni = asNonEmptyString(record.municipality)
+  const rawLoc = asNonEmptyString(record.locality)
+  const municipality = rawMuni ?? rawCity ?? null
+  const locality = rawLoc ?? rawCity ?? null
   const postalCode =
     asNonEmptyString(record.postalCode) ?? asNonEmptyString(record.postal_code)
   const street = asNonEmptyString(record.street)
@@ -789,11 +858,23 @@ export function normalizeImportedRecord(
     formattedAddress !== null ||
     adminHierarchy !== undefined
 
-  if (rawStatus === 'empty' && !hasAnyGeoField) {
+  if (rawStatus === 'empty') {
+    if (hasAnyGeoField) {
+      return errorResponse(
+        'malformed',
+        'Imported record declared status "empty" while also returning geographic fields',
+        record
+      )
+    }
     return emptyResponse(record, asNonEmptyString(record.note) ?? undefined)
   }
+
   if (!hasAnyGeoField) {
-    return emptyResponse(record, asNonEmptyString(record.note) ?? undefined)
+    return errorResponse(
+      'malformed',
+      'Imported record has no geographic fields and no explicit status: "empty"',
+      record
+    )
   }
 
   return {

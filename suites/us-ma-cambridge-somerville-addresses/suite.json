@@ -1,10 +1,10 @@
 {
-  "id": "us-ma-cambridge-addresses",
+  "id": "us-ma-cambridge-somerville-addresses",
   "version": "1.0.0",
-  "title": "Authoritative addresses and positional recovery (us-ma)",
+  "title": "Authoritative addresses and positional recovery (us-ma-cambridge-somerville)",
   "description": "Exact address points (0m) scored on authoritative tasks plus displaced points (25m) scored separately on address_recovery.",
   "collection": "adversarial",
-  "geography": "us-ma",
+  "geography": "us-ma-cambridge-somerville",
   "tasks": [
     "country",
     "municipality",

@@ -12,10 +12,10 @@
       },
       "properties": {
         "ADDR_PT_ID": "3616534",
-        "FULL_NUM": "228",
+        "ADDR_NUM": "228",
         "STREETNAME": "HURLEY STREET",
-        "COMMUNITY_NAME": "CAMBRIDGE",
-        "POSTCODE": "02141",
+        "TOWN": "CAMBRIDGE",
+        "ZIPCODE": "02141",
         "POINT_TYPE": "BC"
       }
     },
@@ -30,10 +30,10 @@
       },
       "properties": {
         "ADDR_PT_ID": "3626467",
-        "FULL_NUM": "83",
+        "ADDR_NUM": "83",
         "STREETNAME": "PLYMOUTH STREET",
-        "COMMUNITY_NAME": "CAMBRIDGE",
-        "POSTCODE": "02141",
+        "TOWN": "CAMBRIDGE",
+        "ZIPCODE": "02141",
         "POINT_TYPE": "BC"
       }
     },
@@ -48,10 +48,10 @@
       },
       "properties": {
         "ADDR_PT_ID": "4491805",
-        "FULL_NUM": "181",
+        "ADDR_NUM": "181",
         "STREETNAME": "WASHINGTON STREET",
-        "COMMUNITY_NAME": "SOMERVILLE",
-        "POSTCODE": "02143",
+        "TOWN": "SOMERVILLE",
+        "ZIPCODE": "02143",
         "POINT_TYPE": "BEP"
       }
     },
@@ -66,10 +66,10 @@
       },
       "properties": {
         "ADDR_PT_ID": "3620324",
-        "FULL_NUM": "391",
+        "ADDR_NUM": "391",
         "STREETNAME": "HARVARD STREET",
-        "COMMUNITY_NAME": "CAMBRIDGE",
-        "POSTCODE": "02138",
+        "TOWN": "CAMBRIDGE",
+        "ZIPCODE": "02138",
         "POINT_TYPE": "BEP"
       }
     },
@@ -84,10 +84,10 @@
       },
       "properties": {
         "ADDR_PT_ID": "3611349",
-        "FULL_NUM": "97A",
+        "ADDR_NUM": "97A",
         "STREETNAME": "BROADWAY",
-        "COMMUNITY_NAME": "CAMBRIDGE",
-        "POSTCODE": "02142",
+        "TOWN": "CAMBRIDGE",
+        "ZIPCODE": "02142",
         "POINT_TYPE": "PC"
       }
     },
@@ -102,10 +102,10 @@
       },
       "properties": {
         "ADDR_PT_ID": "3624862",
-        "FULL_NUM": "106",
+        "ADDR_NUM": "106",
         "STREETNAME": "MIDDLESEX STREET",
-        "COMMUNITY_NAME": "CAMBRIDGE",
-        "POSTCODE": "02140",
+        "TOWN": "CAMBRIDGE",
+        "ZIPCODE": "02140",
         "POINT_TYPE": "PC"
       }
     }
