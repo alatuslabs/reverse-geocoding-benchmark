@@ -80,6 +80,20 @@ function parseTaskList(raw: string | undefined): BenchmarkTask[] | undefined {
   return tasks.length > 0 ? tasks : undefined
 }
 
+function parseNonNegativeNumberArg(
+  raw: string | undefined,
+  flagName: string
+): number {
+  if (raw === undefined || raw.trim() === '') {
+    throw new Error(`Invalid ${flagName} value "${raw ?? ''}"`)
+  }
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error(`Invalid ${flagName} value "${raw}"`)
+  }
+  return value
+}
+
 function parseNumberList(raw: string | undefined): number[] | undefined {
   if (raw === undefined) return undefined
   const numbers: number[] = []
@@ -506,9 +520,15 @@ async function handleGenerateTransects(argv: readonly string[]): Promise<void> {
     geography: values.geography ?? 'custom',
     referenceSource: values.source ?? 'User-supplied polygon GeoJSON',
     distancesM: distances,
-    positionalUncertaintyM: Number(values.uncertainty ?? '0'),
-    maxStations: Number(values['max-stations'] ?? '25'),
-    seed: Number(values.seed ?? '20261219'),
+    positionalUncertaintyM: parseNonNegativeNumberArg(
+      values.uncertainty ?? '0',
+      '--uncertainty'
+    ),
+    maxStations: parseNonNegativeNumberArg(
+      values['max-stations'] ?? '25',
+      '--max-stations'
+    ),
+    seed: parseNonNegativeNumberArg(values.seed ?? '20261219', '--seed'),
     defaultCountryCode: values.country
   })
 
@@ -584,8 +604,11 @@ async function handleGeneratePerturbations(argv: readonly string[]): Promise<voi
     geography: values.geography ?? 'custom',
     referenceSource: values.source ?? 'User-supplied address point GeoJSON',
     distancesM: distances,
-    maxSourcePoints: Number(values['max-points'] ?? '50'),
-    seed: Number(values.seed ?? '20261219'),
+    maxSourcePoints: parseNonNegativeNumberArg(
+      values['max-points'] ?? '50',
+      '--max-points'
+    ),
+    seed: parseNonNegativeNumberArg(values.seed ?? '20261219', '--seed'),
     defaultCountryCode: values.country,
     municipalities
   })

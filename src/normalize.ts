@@ -5,6 +5,73 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+const PLAIN_URL_SECRET_PARAM_RE =
+  /([?&](?:key|apiKey|apikey|api_key|access_token|token|client_secret)=)[^&\s"'`]+/gi
+
+const ENCODED_URL_SECRET_PARAM_RE =
+  /((?:%3F|%26)(?:key|apiKey|apikey|api_key|access_token|token|client_secret)%3D)(?:(?!(?:%26|&|\s|["'`])).)+/gi
+
+const BEARER_TOKEN_RE = /(\bBearer\s+)[A-Za-z0-9._~+/-]+=*/gi
+
+export function redactUrlSecrets(
+  message: string,
+  extraSecrets?: readonly string[]
+): string {
+  let out = message
+    .replace(PLAIN_URL_SECRET_PARAM_RE, '$1[REDACTED]')
+    .replace(ENCODED_URL_SECRET_PARAM_RE, '$1[REDACTED]')
+    .replace(BEARER_TOKEN_RE, '$1[REDACTED]')
+
+  if (extraSecrets !== undefined) {
+    for (const secret of extraSecrets) {
+      const trimmed = secret.trim()
+      if (trimmed === '') continue
+      const encoded = encodeURIComponent(trimmed)
+      if (encoded !== trimmed) {
+        out = out.split(encoded).join('[REDACTED]')
+      }
+      out = out.split(trimmed).join('[REDACTED]')
+    }
+  }
+
+  return out
+}
+
+export function sanitizeProviderPayload(
+  value: unknown,
+  extraSecrets?: readonly string[],
+  seen?: WeakSet<object>
+): unknown {
+  if (typeof value === 'string') {
+    return redactUrlSecrets(value, extraSecrets)
+  }
+  if (value === null || typeof value !== 'object') {
+    return value
+  }
+  const visited = seen ?? new WeakSet<object>()
+  if (visited.has(value)) {
+    return '[Circular]'
+  }
+  visited.add(value)
+  try {
+    if (Array.isArray(value)) {
+      return value.map((item) =>
+        sanitizeProviderPayload(item, extraSecrets, visited)
+      )
+    }
+    if (isRecord(value)) {
+      const sanitized: Record<string, unknown> = {}
+      for (const [key, entry] of Object.entries(value)) {
+        sanitized[key] = sanitizeProviderPayload(entry, extraSecrets, visited)
+      }
+      return sanitized
+    }
+    return value
+  } finally {
+    visited.delete(value)
+  }
+}
+
 function asNonEmptyString(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const trimmed = value.trim()
@@ -111,20 +178,26 @@ function extractGeoJsonPoint(geometry: unknown): GeoPoint | undefined {
  */
 export function normalizeOsmResponse(
   body: unknown,
-  query?: GeoPoint
+  query?: GeoPoint,
+  secrets?: readonly string[]
 ): NormalizedResponse {
-  if (!isRecord(body)) {
-    return errorResponse('malformed', 'Unexpected JSON shape', body)
+  const sanitizedBody = sanitizeProviderPayload(body, secrets)
+  if (!isRecord(sanitizedBody)) {
+    return errorResponse('malformed', 'Unexpected JSON shape', sanitizedBody)
   }
-  if (typeof body.error === 'string') {
-    if (body.error.trim().toLowerCase() === 'unable to geocode') {
-      return emptyResponse(body, body.error)
+  if (typeof sanitizedBody.error === 'string') {
+    if (sanitizedBody.error.trim().toLowerCase() === 'unable to geocode') {
+      return emptyResponse(sanitizedBody, sanitizedBody.error)
     }
-    return errorResponse('unavailable', body.error, body)
+    return errorResponse('unavailable', sanitizedBody.error, sanitizedBody)
   }
-  const address = isRecord(body.address) ? body.address : null
+  const address = isRecord(sanitizedBody.address) ? sanitizedBody.address : null
   if (address === null) {
-    return errorResponse('malformed', 'Missing address object in OSM response', body)
+    return errorResponse(
+      'malformed',
+      'Missing address object in OSM response',
+      sanitizedBody
+    )
   }
 
   const municipality =
@@ -151,7 +224,7 @@ export function normalizeOsmResponse(
     asNonEmptyString(address.footway) ??
     null
   const houseNumber = asNonEmptyString(address.house_number)
-  const formattedAddress = asNonEmptyString(body.display_name)
+  const formattedAddress = asNonEmptyString(sanitizedBody.display_name)
   const adminHierarchy = buildAdminHierarchy({
     admin1: asNonEmptyString(address.state) ?? asNonEmptyString(address.region),
     admin2: asNonEmptyString(address.county) ?? asNonEmptyString(address.state_district),
@@ -175,28 +248,31 @@ export function normalizeOsmResponse(
     return errorResponse(
       'malformed',
       'Empty address object in OSM response without Unable to geocode',
-      body
+      sanitizedBody
     )
   }
 
-  const lat = asFiniteNumber(body.lat)
-  const lon = asFiniteNumber(body.lon)
+  const lat = asFiniteNumber(sanitizedBody.lat)
+  const lon = asFiniteNumber(sanitizedBody.lon)
   const returned =
     lat !== undefined && lon !== undefined
       ? { latitude: lat, longitude: lon }
       : undefined
 
-  const osmType = asNonEmptyString(body.osm_type)
+  const osmType = asNonEmptyString(sanitizedBody.osm_type)
   const osmId =
-    typeof body.osm_id === 'number' || typeof body.osm_id === 'string'
-      ? String(body.osm_id)
+    typeof sanitizedBody.osm_id === 'number' ||
+    typeof sanitizedBody.osm_id === 'string'
+      ? String(sanitizedBody.osm_id)
       : null
   const providerFeatureId =
     osmType !== null && osmId !== null ? `osm:${osmType}/${osmId}` : undefined
   const featureType =
-    asNonEmptyString(body.addresstype) ?? asNonEmptyString(body.type) ?? undefined
+    asNonEmptyString(sanitizedBody.addresstype) ??
+    asNonEmptyString(sanitizedBody.type) ??
+    undefined
 
-  const displayName = asNonEmptyString(body.name)
+  const displayName = asNonEmptyString(sanitizedBody.name)
   const note =
     displayName !== null && displayName !== locality
       ? `name: ${displayName}`
@@ -216,36 +292,48 @@ export function normalizeOsmResponse(
     ...(featureType !== undefined ? { featureType } : {}),
     ...(providerFeatureId !== undefined ? { providerFeatureId } : {}),
     ...(note !== undefined ? { note } : {}),
-    raw: body
+    raw: sanitizedBody
   }
 }
 
 export function normalizePhotonResponse(
   body: unknown,
-  query?: GeoPoint
+  query?: GeoPoint,
+  secrets?: readonly string[]
 ): NormalizedResponse {
-  if (!isRecord(body)) {
-    return errorResponse('malformed', 'Unexpected JSON shape', body)
+  const sanitizedBody = sanitizeProviderPayload(body, secrets)
+  if (!isRecord(sanitizedBody)) {
+    return errorResponse('malformed', 'Unexpected JSON shape', sanitizedBody)
   }
-  if (typeof body.message === 'string' && !Array.isArray(body.features)) {
-    return errorResponse('unavailable', body.message, body)
+  if (
+    typeof sanitizedBody.message === 'string' &&
+    !Array.isArray(sanitizedBody.features)
+  ) {
+    return errorResponse('unavailable', sanitizedBody.message, sanitizedBody)
   }
-  if (typeof body.error === 'string') {
-    return errorResponse('unavailable', body.error, body)
+  if (typeof sanitizedBody.error === 'string') {
+    return errorResponse('unavailable', sanitizedBody.error, sanitizedBody)
   }
-  if (body.type !== 'FeatureCollection' || !Array.isArray(body.features)) {
+  if (
+    sanitizedBody.type !== 'FeatureCollection' ||
+    !Array.isArray(sanitizedBody.features)
+  ) {
     return errorResponse(
       'malformed',
       'Expected GeoJSON FeatureCollection from Photon',
-      body
+      sanitizedBody
     )
   }
-  if (body.features.length === 0) {
-    return emptyResponse(body)
+  if (sanitizedBody.features.length === 0) {
+    return emptyResponse(sanitizedBody)
   }
-  const first = body.features[0]
+  const first = sanitizedBody.features[0]
   if (!isRecord(first) || !isRecord(first.properties)) {
-    return errorResponse('malformed', 'Photon feature missing properties', body)
+    return errorResponse(
+      'malformed',
+      'Photon feature missing properties',
+      sanitizedBody
+    )
   }
 
   const props = first.properties
@@ -297,7 +385,7 @@ export function normalizePhotonResponse(
     ...(osmValue !== null ? { featureType: osmValue } : {}),
     ...(providerFeatureId !== undefined ? { providerFeatureId } : {}),
     ...(noteParts.length > 0 ? { note: noteParts.join(', ') } : {}),
-    raw: body
+    raw: sanitizedBody
   }
 }
 
@@ -336,67 +424,72 @@ function isBigDataCloudWaterPayload(
 
 export function normalizeBigDataCloudResponse(
   body: unknown,
-  _query?: GeoPoint
+  _query?: GeoPoint,
+  secrets?: readonly string[]
 ): NormalizedResponse {
-  if (!isRecord(body)) {
-    return errorResponse('malformed', 'Unexpected JSON shape', body)
+  const sanitizedBody = sanitizeProviderPayload(body, secrets)
+  if (!isRecord(sanitizedBody)) {
+    return errorResponse('malformed', 'Unexpected JSON shape', sanitizedBody)
   }
-  if (typeof body.status === 'number' && body.status !== 200) {
+  if (typeof sanitizedBody.status === 'number' && sanitizedBody.status !== 200) {
     const message =
-      asNonEmptyString(body.description) ??
-      asNonEmptyString(body.message) ??
-      `BigDataCloud error ${body.status}`
-    return errorResponse('unavailable', message, body)
+      asNonEmptyString(sanitizedBody.description) ??
+      asNonEmptyString(sanitizedBody.message) ??
+      `BigDataCloud error ${sanitizedBody.status}`
+    return errorResponse('unavailable', message, sanitizedBody)
   }
-  if (typeof body.error === 'string' || isRecord(body.error)) {
+  if (typeof sanitizedBody.error === 'string' || isRecord(sanitizedBody.error)) {
     const message =
-      typeof body.error === 'string'
-        ? asNonEmptyString(body.error) ?? 'BigDataCloud API error'
-        : asNonEmptyString(body.error.message) ??
-          asNonEmptyString(body.error.description) ??
+      typeof sanitizedBody.error === 'string'
+        ? asNonEmptyString(sanitizedBody.error) ?? 'BigDataCloud API error'
+        : asNonEmptyString(sanitizedBody.error.message) ??
+          asNonEmptyString(sanitizedBody.error.description) ??
           'BigDataCloud API error'
-    return errorResponse('unavailable', message, body)
+    return errorResponse('unavailable', message, sanitizedBody)
   }
-  if (typeof body.message === 'string') {
+  if (typeof sanitizedBody.message === 'string') {
     return errorResponse(
       'unavailable',
-      asNonEmptyString(body.message) ?? 'BigDataCloud API error',
-      body
+      asNonEmptyString(sanitizedBody.message) ?? 'BigDataCloud API error',
+      sanitizedBody
     )
   }
-  if (typeof body.description === 'string') {
+  if (typeof sanitizedBody.description === 'string') {
     return errorResponse(
       'unavailable',
-      asNonEmptyString(body.description) ?? 'BigDataCloud API error',
-      body
+      asNonEmptyString(sanitizedBody.description) ?? 'BigDataCloud API error',
+      sanitizedBody
     )
   }
   if (
-    typeof body.latitude !== 'number' ||
-    typeof body.longitude !== 'number' ||
-    !Number.isFinite(body.latitude) ||
-    !Number.isFinite(body.longitude)
+    typeof sanitizedBody.latitude !== 'number' ||
+    typeof sanitizedBody.longitude !== 'number' ||
+    !Number.isFinite(sanitizedBody.latitude) ||
+    !Number.isFinite(sanitizedBody.longitude)
   ) {
     return errorResponse(
       'malformed',
       'BigDataCloud response missing numeric coordinates',
-      body
+      sanitizedBody
     )
   }
 
-  const city = asNonEmptyString(body.city)
-  const locality = asNonEmptyString(body.locality)
-  const countryCode = asCountryCode(body.countryCode)
-  const countryName = asNonEmptyString(body.countryName)
-  const postalCode = asNonEmptyString(body.postcode)
-  const admin1 = asNonEmptyString(body.principalSubdivision)
+  const city = asNonEmptyString(sanitizedBody.city)
+  const locality = asNonEmptyString(sanitizedBody.locality)
+  const countryCode = asCountryCode(sanitizedBody.countryCode)
+  const countryName = asNonEmptyString(sanitizedBody.countryName)
+  const postalCode = asNonEmptyString(sanitizedBody.postcode)
+  const admin1 = asNonEmptyString(sanitizedBody.principalSubdivision)
 
   let admin2: string | null = null
   let admin3: string | null = null
   let maxAdmin8Order = Number.NEGATIVE_INFINITY
   let hasAdminEntries = false
-  if (isRecord(body.localityInfo) && Array.isArray(body.localityInfo.administrative)) {
-    for (const item of body.localityInfo.administrative) {
+  if (
+    isRecord(sanitizedBody.localityInfo) &&
+    Array.isArray(sanitizedBody.localityInfo.administrative)
+  ) {
+    for (const item of sanitizedBody.localityInfo.administrative) {
       if (!isRecord(item)) continue
       const name = asNonEmptyString(item.name)
       if (name !== null) hasAdminEntries = true
@@ -426,21 +519,21 @@ export function normalizeBigDataCloudResponse(
     !hasAdminEntries
   ) {
     const hasRecognizableEnvelope =
-      typeof body.city === 'string' &&
-      typeof body.countryCode === 'string' &&
-      typeof body.locality === 'string' &&
-      isRecord(body.localityInfo) &&
-      Array.isArray(body.localityInfo.administrative) &&
-      Array.isArray(body.localityInfo.informative)
+      typeof sanitizedBody.city === 'string' &&
+      typeof sanitizedBody.countryCode === 'string' &&
+      typeof sanitizedBody.locality === 'string' &&
+      isRecord(sanitizedBody.localityInfo) &&
+      Array.isArray(sanitizedBody.localityInfo.administrative) &&
+      Array.isArray(sanitizedBody.localityInfo.informative)
     if (!hasRecognizableEnvelope) {
       return errorResponse(
         'malformed',
         'BigDataCloud response missing localityInfo schema fields',
-        body
+        sanitizedBody
       )
     }
-    if (isBigDataCloudWaterPayload(body, locality)) {
-      return emptyResponse(body, note)
+    if (isBigDataCloudWaterPayload(sanitizedBody, locality)) {
+      return emptyResponse(sanitizedBody, note)
     }
   }
 
@@ -455,33 +548,43 @@ export function normalizeBigDataCloudResponse(
     ...(postalCode !== null ? { postalCode } : {}),
     coordinatesEchoed: true,
     ...(note !== undefined ? { note } : {}),
-    raw: body
+    raw: sanitizedBody
   }
 }
 
 export function normalizeOndeResponse(
   body: unknown,
-  query?: GeoPoint
+  query?: GeoPoint,
+  secrets?: readonly string[]
 ): NormalizedResponse {
-  if (!isRecord(body)) {
-    return errorResponse('malformed', 'Unexpected JSON shape', body)
+  const sanitizedBody = sanitizeProviderPayload(body, secrets)
+  if (!isRecord(sanitizedBody)) {
+    return errorResponse('malformed', 'Unexpected JSON shape', sanitizedBody)
   }
-  if (typeof body.error === 'string' || isRecord(body.error)) {
+  if (typeof sanitizedBody.error === 'string' || isRecord(sanitizedBody.error)) {
     const message =
-      typeof body.error === 'string'
-        ? body.error
-        : asNonEmptyString(body.error.message) ?? 'Onde API error'
-    return errorResponse('unavailable', message, body)
+      typeof sanitizedBody.error === 'string'
+        ? sanitizedBody.error
+        : asNonEmptyString(sanitizedBody.error.message) ?? 'Onde API error'
+    return errorResponse('unavailable', message, sanitizedBody)
   }
-  if (!Array.isArray(body.features)) {
-    return errorResponse('malformed', 'Missing features array in Onde response', body)
+  if (!Array.isArray(sanitizedBody.features)) {
+    return errorResponse(
+      'malformed',
+      'Missing features array in Onde response',
+      sanitizedBody
+    )
   }
-  if (body.features.length === 0) {
-    return emptyResponse(body)
+  if (sanitizedBody.features.length === 0) {
+    return emptyResponse(sanitizedBody)
   }
-  const first = body.features[0]
+  const first = sanitizedBody.features[0]
   if (!isRecord(first) || !isRecord(first.properties)) {
-    return errorResponse('malformed', 'Onde feature missing properties', body)
+    return errorResponse(
+      'malformed',
+      'Onde feature missing properties',
+      sanitizedBody
+    )
   }
 
   const props = first.properties
@@ -509,7 +612,7 @@ export function normalizeOndeResponse(
     ...(distanceKm !== undefined ? { distanceKm } : {}),
     featureType: 'city',
     ...(featureId !== null ? { providerFeatureId: featureId } : {}),
-    raw: body
+    raw: sanitizedBody
   }
 }
 
@@ -521,31 +624,41 @@ export function normalizeOndeResponse(
  */
 export function normalizeGoogleResponse(
   body: unknown,
-  query?: GeoPoint
+  query?: GeoPoint,
+  secrets?: readonly string[]
 ): NormalizedResponse {
-  if (!isRecord(body) || typeof body.status !== 'string') {
-    return errorResponse('malformed', 'Unexpected JSON shape', body)
+  const sanitizedBody = sanitizeProviderPayload(body, secrets)
+  if (!isRecord(sanitizedBody) || typeof sanitizedBody.status !== 'string') {
+    return errorResponse('malformed', 'Unexpected JSON shape', sanitizedBody)
   }
-  if (body.status === 'ZERO_RESULTS') {
-    return emptyResponse(body)
+  if (sanitizedBody.status === 'ZERO_RESULTS') {
+    return emptyResponse(sanitizedBody)
   }
-  if (body.status !== 'OK') {
+  if (sanitizedBody.status !== 'OK') {
     return errorResponse(
       'unavailable',
-      asNonEmptyString(body.error_message) ?? body.status,
-      body
+      asNonEmptyString(sanitizedBody.error_message) ?? sanitizedBody.status,
+      sanitizedBody
     )
   }
-  if (!Array.isArray(body.results)) {
-    return errorResponse('malformed', 'Missing results array in Google response', body)
+  if (!Array.isArray(sanitizedBody.results)) {
+    return errorResponse(
+      'malformed',
+      'Missing results array in Google response',
+      sanitizedBody
+    )
   }
-  if (body.results.length === 0) {
-    return emptyResponse(body)
+  if (sanitizedBody.results.length === 0) {
+    return emptyResponse(sanitizedBody)
   }
 
-  const top = isRecord(body.results[0]) ? body.results[0] : null
+  const top = isRecord(sanitizedBody.results[0]) ? sanitizedBody.results[0] : null
   if (top === null || !Array.isArray(top.address_components)) {
-    return errorResponse('malformed', 'Google top result missing address_components', body)
+    return errorResponse(
+      'malformed',
+      'Google top result missing address_components',
+      sanitizedBody
+    )
   }
 
   let street: string | null = null
@@ -638,29 +751,42 @@ export function normalizeGoogleResponse(
     ...withDisplacement(query, returned),
     ...(featureType !== undefined ? { featureType } : {}),
     ...(providerFeatureId !== null ? { providerFeatureId } : {}),
-    raw: body
+    raw: sanitizedBody
   }
 }
 
 export function normalizeMapboxResponse(
   body: unknown,
-  query?: GeoPoint
+  query?: GeoPoint,
+  secrets?: readonly string[]
 ): NormalizedResponse {
-  if (!isRecord(body)) {
-    return errorResponse('malformed', 'Unexpected JSON shape', body)
+  const sanitizedBody = sanitizeProviderPayload(body, secrets)
+  if (!isRecord(sanitizedBody)) {
+    return errorResponse('malformed', 'Unexpected JSON shape', sanitizedBody)
   }
-  if (typeof body.message === 'string' && !Array.isArray(body.features)) {
-    return errorResponse('unavailable', body.message, body)
+  if (
+    typeof sanitizedBody.message === 'string' &&
+    !Array.isArray(sanitizedBody.features)
+  ) {
+    return errorResponse('unavailable', sanitizedBody.message, sanitizedBody)
   }
-  if (!Array.isArray(body.features)) {
-    return errorResponse('malformed', 'Missing features array in Mapbox response', body)
+  if (!Array.isArray(sanitizedBody.features)) {
+    return errorResponse(
+      'malformed',
+      'Missing features array in Mapbox response',
+      sanitizedBody
+    )
   }
-  if (body.features.length === 0) {
-    return emptyResponse(body)
+  if (sanitizedBody.features.length === 0) {
+    return emptyResponse(sanitizedBody)
   }
-  const first = body.features[0]
+  const first = sanitizedBody.features[0]
   if (!isRecord(first) || !isRecord(first.properties)) {
-    return errorResponse('malformed', 'Mapbox feature missing properties', body)
+    return errorResponse(
+      'malformed',
+      'Mapbox feature missing properties',
+      sanitizedBody
+    )
   }
 
   const props = first.properties
@@ -726,35 +852,48 @@ export function normalizeMapboxResponse(
     ...(featureType !== null ? { featureType } : {}),
     ...(providerFeatureId !== null ? { providerFeatureId } : {}),
     ...(note !== undefined ? { note } : {}),
-    raw: body
+    raw: sanitizedBody
   }
 }
 
 export function normalizeGeoapifyResponse(
   body: unknown,
-  query?: GeoPoint
+  query?: GeoPoint,
+  secrets?: readonly string[]
 ): NormalizedResponse {
-  if (!isRecord(body)) {
-    return errorResponse('malformed', 'Unexpected JSON shape', body)
+  const sanitizedBody = sanitizeProviderPayload(body, secrets)
+  if (!isRecord(sanitizedBody)) {
+    return errorResponse('malformed', 'Unexpected JSON shape', sanitizedBody)
   }
-  if (typeof body.error === 'string' || typeof body.message === 'string') {
-    if (!Array.isArray(body.features)) {
+  if (
+    typeof sanitizedBody.error === 'string' ||
+    typeof sanitizedBody.message === 'string'
+  ) {
+    if (!Array.isArray(sanitizedBody.features)) {
       const msg =
-        asNonEmptyString(body.message) ??
-        asNonEmptyString(body.error) ??
+        asNonEmptyString(sanitizedBody.message) ??
+        asNonEmptyString(sanitizedBody.error) ??
         'Geoapify API error'
-      return errorResponse('unavailable', msg, body)
+      return errorResponse('unavailable', msg, sanitizedBody)
     }
   }
-  if (!Array.isArray(body.features)) {
-    return errorResponse('malformed', 'Missing features array in Geoapify response', body)
+  if (!Array.isArray(sanitizedBody.features)) {
+    return errorResponse(
+      'malformed',
+      'Missing features array in Geoapify response',
+      sanitizedBody
+    )
   }
-  if (body.features.length === 0) {
-    return emptyResponse(body)
+  if (sanitizedBody.features.length === 0) {
+    return emptyResponse(sanitizedBody)
   }
-  const first = body.features[0]
+  const first = sanitizedBody.features[0]
   if (!isRecord(first) || !isRecord(first.properties)) {
-    return errorResponse('malformed', 'Geoapify feature missing properties', body)
+    return errorResponse(
+      'malformed',
+      'Geoapify feature missing properties',
+      sanitizedBody
+    )
   }
 
   const props = first.properties
@@ -802,23 +941,29 @@ export function normalizeGeoapifyResponse(
     ...(resultType !== null ? { featureType: resultType } : {}),
     ...(providerFeatureId !== null ? { providerFeatureId } : {}),
     ...(note !== undefined ? { note } : {}),
-    raw: body
+    raw: sanitizedBody
   }
 }
 
 export function normalizeImportedRecord(
   record: unknown,
-  query?: GeoPoint
+  query?: GeoPoint,
+  secrets?: readonly string[]
 ): NormalizedResponse {
-  if (!isRecord(record)) {
-    return errorResponse('malformed', 'Imported record must be an object', record)
+  const sanitizedRecord = sanitizeProviderPayload(record, secrets)
+  if (!isRecord(sanitizedRecord)) {
+    return errorResponse(
+      'malformed',
+      'Imported record must be an object',
+      sanitizedRecord
+    )
   }
-  const error = asNonEmptyString(record.error)
+  const error = asNonEmptyString(sanitizedRecord.error)
   if (error !== null) {
-    return errorResponse('unavailable', error, record)
+    return errorResponse('unavailable', error, sanitizedRecord)
   }
 
-  const rawStatus = asNonEmptyString(record.status)?.toLowerCase() ?? null
+  const rawStatus = asNonEmptyString(sanitizedRecord.status)?.toLowerCase() ?? null
   if (
     rawStatus === 'error' ||
     rawStatus === 'timeout' ||
@@ -826,19 +971,19 @@ export function normalizeImportedRecord(
   ) {
     return errorResponse(
       'unavailable',
-      asNonEmptyString(record.message) ??
-        asNonEmptyString(record.note) ??
+      asNonEmptyString(sanitizedRecord.message) ??
+        asNonEmptyString(sanitizedRecord.note) ??
         `Imported record reported status "${rawStatus}"`,
-      record
+      sanitizedRecord
     )
   }
   if (rawStatus === 'malformed') {
     return errorResponse(
       'malformed',
-      asNonEmptyString(record.message) ??
-        asNonEmptyString(record.note) ??
+      asNonEmptyString(sanitizedRecord.message) ??
+        asNonEmptyString(sanitizedRecord.note) ??
         'Imported record marked malformed',
-      record
+      sanitizedRecord
     )
   }
   if (rawStatus === 'unsupported') {
@@ -847,45 +992,51 @@ export function normalizeImportedRecord(
       countryCode: null,
       municipality: null,
       locality: null,
-      ...(asNonEmptyString(record.note) !== null
-        ? { note: asNonEmptyString(record.note) ?? undefined }
+      ...(asNonEmptyString(sanitizedRecord.note) !== null
+        ? { note: asNonEmptyString(sanitizedRecord.note) ?? undefined }
         : {}),
-      raw: record
+      raw: sanitizedRecord
     }
   }
   if (rawStatus !== null && rawStatus !== 'ok' && rawStatus !== 'empty') {
     return errorResponse(
       'malformed',
       `Unrecognized imported record status "${rawStatus}"`,
-      record
+      sanitizedRecord
     )
   }
 
   const countryCode =
-    asCountryCode(record.countryCode) ?? asCountryCode(record.country_code)
-  const rawCity = asNonEmptyString(record.city)
-  const rawMuni = asNonEmptyString(record.municipality)
-  const rawLoc = asNonEmptyString(record.locality)
+    asCountryCode(sanitizedRecord.countryCode) ??
+    asCountryCode(sanitizedRecord.country_code)
+  const rawCity = asNonEmptyString(sanitizedRecord.city)
+  const rawMuni = asNonEmptyString(sanitizedRecord.municipality)
+  const rawLoc = asNonEmptyString(sanitizedRecord.locality)
   const municipality = rawMuni ?? rawCity ?? null
   const locality = rawLoc ?? rawCity ?? null
   const postalCode =
-    asNonEmptyString(record.postalCode) ?? asNonEmptyString(record.postal_code)
-  const street = asNonEmptyString(record.street)
+    asNonEmptyString(sanitizedRecord.postalCode) ??
+    asNonEmptyString(sanitizedRecord.postal_code)
+  const street = asNonEmptyString(sanitizedRecord.street)
   const houseNumber =
-    asNonEmptyString(record.houseNumber) ??
-    asNonEmptyString(record.house_number)
+    asNonEmptyString(sanitizedRecord.houseNumber) ??
+    asNonEmptyString(sanitizedRecord.house_number)
   const formattedAddress =
-    asNonEmptyString(record.formattedAddress) ??
-    asNonEmptyString(record.formatted_address)
+    asNonEmptyString(sanitizedRecord.formattedAddress) ??
+    asNonEmptyString(sanitizedRecord.formatted_address)
   const adminHierarchy = buildAdminHierarchy({
-    admin1: asNonEmptyString(record.admin1),
-    admin2: asNonEmptyString(record.admin2),
-    admin3: asNonEmptyString(record.admin3),
-    sublocality: asNonEmptyString(record.sublocality)
+    admin1: asNonEmptyString(sanitizedRecord.admin1),
+    admin2: asNonEmptyString(sanitizedRecord.admin2),
+    admin3: asNonEmptyString(sanitizedRecord.admin3),
+    sublocality: asNonEmptyString(sanitizedRecord.sublocality)
   })
 
-  const retLat = asFiniteNumber(record.returnedLatitude ?? record.returned_lat)
-  const retLon = asFiniteNumber(record.returnedLongitude ?? record.returned_lon)
+  const retLat = asFiniteNumber(
+    sanitizedRecord.returnedLatitude ?? sanitizedRecord.returned_lat
+  )
+  const retLon = asFiniteNumber(
+    sanitizedRecord.returnedLongitude ?? sanitizedRecord.returned_lon
+  )
   const returned =
     retLat !== undefined && retLon !== undefined
       ? { latitude: retLat, longitude: retLon }
@@ -906,17 +1057,20 @@ export function normalizeImportedRecord(
       return errorResponse(
         'malformed',
         'Imported record declared status "empty" while also returning geographic fields',
-        record
+        sanitizedRecord
       )
     }
-    return emptyResponse(record, asNonEmptyString(record.note) ?? undefined)
+    return emptyResponse(
+      sanitizedRecord,
+      asNonEmptyString(sanitizedRecord.note) ?? undefined
+    )
   }
 
   if (!hasAnyGeoField) {
     return errorResponse(
       'malformed',
       'Imported record has no geographic fields and no explicit status: "empty"',
-      record
+      sanitizedRecord
     )
   }
 
@@ -931,45 +1085,46 @@ export function normalizeImportedRecord(
     ...(houseNumber !== null ? { houseNumber } : {}),
     ...(formattedAddress !== null ? { formattedAddress } : {}),
     ...withDisplacement(query, returned),
-    ...(asNonEmptyString(record.featureType) !== null
-      ? { featureType: asNonEmptyString(record.featureType) ?? undefined }
+    ...(asNonEmptyString(sanitizedRecord.featureType) !== null
+      ? { featureType: asNonEmptyString(sanitizedRecord.featureType) ?? undefined }
       : {}),
-    ...(asNonEmptyString(record.providerFeatureId) !== null
+    ...(asNonEmptyString(sanitizedRecord.providerFeatureId) !== null
       ? {
           providerFeatureId:
-            asNonEmptyString(record.providerFeatureId) ?? undefined
+            asNonEmptyString(sanitizedRecord.providerFeatureId) ?? undefined
         }
       : {}),
-    ...(asNonEmptyString(record.note) !== null
-      ? { note: asNonEmptyString(record.note) ?? undefined }
+    ...(asNonEmptyString(sanitizedRecord.note) !== null
+      ? { note: asNonEmptyString(sanitizedRecord.note) ?? undefined }
       : {}),
-    raw: record
+    raw: sanitizedRecord
   }
 }
 
 export function normalizeRawByProviderId(
   providerId: string,
   raw: unknown,
-  query?: GeoPoint
+  query?: GeoPoint,
+  secrets?: readonly string[]
 ): NormalizedResponse | null {
   switch (providerId) {
     case 'nominatim':
     case 'nominatim-address':
     case 'locationiq':
     case 'locationiq-address':
-      return normalizeOsmResponse(raw, query)
+      return normalizeOsmResponse(raw, query, secrets)
     case 'photon':
-      return normalizePhotonResponse(raw, query)
+      return normalizePhotonResponse(raw, query, secrets)
     case 'bigdatacloud':
-      return normalizeBigDataCloudResponse(raw, query)
+      return normalizeBigDataCloudResponse(raw, query, secrets)
     case 'onde':
-      return normalizeOndeResponse(raw, query)
+      return normalizeOndeResponse(raw, query, secrets)
     case 'google':
-      return normalizeGoogleResponse(raw, query)
+      return normalizeGoogleResponse(raw, query, secrets)
     case 'mapbox':
-      return normalizeMapboxResponse(raw, query)
+      return normalizeMapboxResponse(raw, query, secrets)
     case 'geoapify':
-      return normalizeGeoapifyResponse(raw, query)
+      return normalizeGeoapifyResponse(raw, query, secrets)
     default:
       return null
   }

@@ -84,7 +84,7 @@ export function formatTerminalReport(report: EvaluationReport): string {
           'Acc %',
           ...(showCi ? ['95% CI'] : []),
           'Wrong',
-          ...(isAddress ? ['WrongBldg', 'Ambig', 'StOnly'] : []),
+          ...(isAddress ? ['HouseMismatch', 'Ambig', 'StOnly'] : []),
           'Abstain',
           'Unavail',
           'Malform',
@@ -162,7 +162,7 @@ export function formatTerminalReport(report: EvaluationReport): string {
           lines.push(`  Perturbation-distance breakdown (${s.providerId}):`)
           for (const bucket of perturbationBuckets) {
             lines.push(
-              `    ${bucket.bucketLabel}: ${bucket.correct}/${bucket.evaluated} (${bucket.accuracyPct === null ? 'n/a' : `${bucket.accuracyPct.toFixed(1)}%`}, wrong-building ${bucket.wrongBuilding}, abstain ${bucket.abstention})`
+              `    ${bucket.bucketLabel}: ${bucket.correct}/${bucket.evaluated} (${bucket.accuracyPct === null ? 'n/a' : `${bucket.accuracyPct.toFixed(1)}%`}, house-number mismatch ${bucket.wrongBuilding}, abstain ${bucket.abstention})`
             )
           }
         }
@@ -238,7 +238,9 @@ export function formatMarkdownReport(report: EvaluationReport): string {
         'Accuracy',
         ...(showCi ? ['95% Wilson CI'] : []),
         'Incorrect',
-        ...(isAddress ? ['Wrong building', 'Ambiguous', 'Street-only'] : []),
+        ...(isAddress
+          ? ['House-number mismatch', 'Ambiguous', 'Street-only']
+          : []),
         'Abstention',
         'Unavailable',
         'Malformed',

@@ -248,6 +248,7 @@ export type TaskScoreEntry = {
   readonly reason: string | null
   readonly displacementM?: number
   readonly streetMatched?: boolean
+  /** True when street matched but house number did not; point-only address references do not establish building-footprint identity. */
   readonly wrongBuilding?: boolean
   readonly ambiguousAddress?: boolean
   readonly hierarchyMismatch?: boolean
@@ -286,6 +287,7 @@ export type DistanceBucketBreakdown = {
   readonly evaluated: number
   readonly correct: number
   readonly abstention: number
+  /** Same-street house-number mismatches in this bucket (point-only address references do not establish building-footprint identity). */
   readonly wrongBuilding: number
   readonly accuracyPct: number | null
 }
@@ -309,6 +311,7 @@ export type ProviderTaskSummary = {
   /** Computed only for representative suites with a documented sampling design. */
   readonly wilsonCi95: ConfidenceInterval | null
   readonly crossBorderErrors: number
+  /** Same-street house-number mismatches (point-only address references do not establish building-footprint identity). */
   readonly wrongBuildingCount: number
   readonly ambiguousAddressCount: number
   readonly streetOnlyAbstentionCount: number

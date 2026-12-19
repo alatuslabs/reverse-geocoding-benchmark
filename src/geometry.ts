@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { GeoPoint } from './types.ts'
 
@@ -401,6 +402,44 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function serializeCanonicalJson(value: unknown): string {
+  if (value === undefined) return 'null'
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value)
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => serializeCanonicalJson(item)).join(',')}]`
+  }
+  if (!isRecord(value)) {
+    return JSON.stringify(value)
+  }
+  const keys = Object.keys(value)
+    .filter((k) => value[k] !== undefined)
+    .sort()
+  return `{${keys
+    .map((k) => `${JSON.stringify(k)}:${serializeCanonicalJson(value[k])}`)
+    .join(',')}}`
+}
+
+function canonicalContentHash(value: unknown): string {
+  return createHash('sha256')
+    .update(serializeCanonicalJson(value))
+    .digest('hex')
+    .slice(0, 12)
+}
+
+function readFeatureLevelId(
+  item: Readonly<Record<string, unknown>>
+): string | undefined {
+  if (typeof item.id === 'string' && item.id.trim() !== '') {
+    return item.id.trim()
+  }
+  if (typeof item.id === 'number' && Number.isFinite(item.id)) {
+    return String(item.id)
+  }
+  return undefined
+}
+
 function parsePosition(value: unknown): Position2D | null {
   if (!Array.isArray(value) || value.length < 2) return null
   const lon = value[0]
@@ -511,8 +550,7 @@ export async function loadPolygonFeatures(
     : ['country_code', 'COUNTRY_CODE', 'ISO_A2', 'iso_a2']
 
   const features: NamedPolygonFeature[] = []
-  for (let index = 0; index < raw.features.length; index++) {
-    const item = raw.features[index]
+  for (const item of raw.features) {
     if (!isRecord(item)) continue
     const geometry = parsePolygonGeometry(item.geometry)
     if (geometry === null) continue
@@ -521,9 +559,8 @@ export async function loadPolygonFeatures(
     if (name === undefined) continue
     const id =
       readStringProperty(props, idKeys) ??
-      (typeof item.id === 'string' || typeof item.id === 'number'
-        ? String(item.id)
-        : `feature_${index + 1}`)
+      readFeatureLevelId(item) ??
+      `feature_${canonicalContentHash({ name, geometry })}`
     const countryRaw =
       readStringProperty(props, countryKeys) ?? options.defaultCountryCode
     const countryCode = countryRaw?.toUpperCase()
@@ -550,8 +587,7 @@ export async function loadAddressPointFeatures(
   }
 
   const features: AddressPointFeature[] = []
-  for (let index = 0; index < raw.features.length; index++) {
-    const item = raw.features[index]
+  for (const item of raw.features) {
     if (!isRecord(item) || !isRecord(item.geometry)) continue
     if (item.geometry.type !== 'Point') continue
     const pos = parsePosition(item.geometry.coordinates)
@@ -566,7 +602,9 @@ export async function loadAddressPointFeatures(
         'address_id',
         'id',
         'ID'
-      ]) ?? `addr_${index + 1}`
+      ]) ??
+      readFeatureLevelId(item) ??
+      `addr_${canonicalContentHash({ coordinates: pos, properties: props })}`
     features.push({
       id,
       longitude: pos[0],

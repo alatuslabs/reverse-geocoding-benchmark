@@ -562,6 +562,17 @@ export async function replayArchive(options: {
           `Reference config SHA-256 mismatch for "${loadedSuite.manifest.id}": archive recorded ${recordedRefHash.slice(0, 12)}, resolved ${loadedSuite.referenceConfigSha256.slice(0, 12)} (suite manifest or scoring overrides changed). Pass --allow-suite-mismatch to override.`
         )
       }
+      const recordedManifestHash = archive.suite.manifestSha256 ?? ''
+      if (recordedManifestHash === '') {
+        throw new Error(
+          `Archive ${options.archivePath} is missing suite.manifestSha256 and cannot verify manifest provenance. Pass --allow-suite-mismatch to override.`
+        )
+      }
+      if (loadedSuite.manifestSha256 !== recordedManifestHash) {
+        throw new Error(
+          `Suite manifest SHA-256 mismatch for "${loadedSuite.manifest.id}": archive recorded ${recordedManifestHash.slice(0, 12)}, resolved ${loadedSuite.manifestSha256.slice(0, 12)} (suite manifest or referenceSources changed). Pass --allow-suite-mismatch to override.`
+        )
+      }
     }
 
     cases = applyScoringProfile(

@@ -143,9 +143,13 @@ export function parseGeoNamesTsv(text: string): GeoNamesPlace[] {
       continue
     }
 
+    if (latRaw.trim() === '' || lonRaw.trim() === '') {
+      continue
+    }
+
     const latitude = Number(latRaw)
     const longitude = Number(lonRaw)
-    const population = Number(popRaw)
+    const population = popRaw.trim() === '' ? 0 : Number(popRaw)
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
       continue
     }

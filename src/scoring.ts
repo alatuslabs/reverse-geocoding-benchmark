@@ -512,7 +512,7 @@ function scoreAddressMatch(options: {
       outcome: 'incorrect',
       expectedValue: expectedLabel,
       actualValue: actualLabel,
-      reason: `Correct street (${matchedStreetName}), wrong building: expected ${validHouses.join(' / ')}, got ${actualHouse}`,
+      reason: `Correct street (${matchedStreetName}), house-number mismatch: expected ${validHouses.join(' / ')}, got ${actualHouse}`,
       streetMatched: true,
       wrongBuilding: true,
       ambiguousAddress: false,

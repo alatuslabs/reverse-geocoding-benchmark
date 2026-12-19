@@ -8,7 +8,8 @@ import { loadCoordinates, loadMetroVsLegalCases } from './coordinates.ts'
 import {
   classifyCentroidType,
   generateAddressPerturbationCases,
-  generateBoundaryTransectCases
+  generateBoundaryTransectCases,
+  writeGeneratedSuite
 } from './generators.ts'
 import {
   extractZipEntry,
@@ -36,7 +37,11 @@ import {
   scoreCaseForTask,
   summarizeProviderForTask
 } from './scoring.ts'
-import { applyScoringProfile, resolveSuite } from './suites.ts'
+import {
+  applyScoringProfile,
+  loadSuiteFromManifest,
+  resolveSuite
+} from './suites.ts'
 import {
   type BenchmarkCase,
   type ProviderRunArchive,
@@ -395,6 +400,73 @@ describe('historical suite integrity, replay fidelity, and sensitivity profile',
       unavailable: 0
     })
   })
+
+  test('rejects replay when manifestSha256 drifts via referenceSources despite unchanged cases and referenceConfigSha256', async () => {
+    const suite = await resolveSuite(
+      'us-ma-cambridge-somerville-addresses',
+      REPO_ROOT
+    )
+    const dir = await mkdtemp(join(tmpdir(), 'rgb-manifest-sha-'))
+    TEMP_DIRS.push(dir)
+
+    await writeFile(join(dir, suite.manifest.casesFile), await readFile(suite.casesPath, 'utf8'))
+    const modifiedManifestPath = join(dir, 'suite.json')
+    await writeFile(
+      modifiedManifestPath,
+      JSON.stringify({
+        ...suite.manifest,
+        referenceSources: ['Modified vintage']
+      })
+    )
+
+    await expect(
+      replayArchive({
+        archivePath: resolve(
+          REPO_ROOT,
+          'results/us-ma-cambridge-somerville-addresses-2026-12-19.json'
+        ),
+        repoRoot: REPO_ROOT,
+        suiteRef: modifiedManifestPath
+      })
+    ).rejects.toThrow('Suite manifest SHA-256 mismatch')
+  })
+
+  test('rejects blank latitude or longitude cells in v2 and historical CSVs instead of coercing to zero', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'rgb-blank-coords-'))
+    TEMP_DIRS.push(dir)
+
+    const v2CsvPath = join(dir, 'cases.csv')
+    await writeFile(v2CsvPath, 'id,latitude,longitude\nc1,,10\n')
+    const v2ManifestPath = join(dir, 'suite.json')
+    await writeFile(
+      v2ManifestPath,
+      JSON.stringify({
+        id: 'blank-coord-test',
+        version: '1.0.0',
+        title: 'Blank coordinate test',
+        description: 'Rejects blank coordinates',
+        collection: 'adversarial',
+        geography: 'test',
+        tasks: ['country'],
+        defaultScoringProfile: 'authoritative',
+        casesFile: 'cases.csv',
+        casesFormat: 'v2-csv',
+        referenceSources: ['synthetic']
+      })
+    )
+    await expect(loadSuiteFromManifest(v2ManifestPath)).rejects.toThrow(
+      'Invalid coordinates for case "c1"'
+    )
+
+    const histCsvPath = join(dir, 'historical.csv')
+    await writeFile(
+      histCsvPath,
+      'place,latitude,longitude,expected_city,expected_country,category,notes\np1,,10,Boston,US,adjacent_city,\n'
+    )
+    await expect(loadCoordinates(histCsvPath)).rejects.toThrow(
+      'Invalid number for p1.latitude'
+    )
+  })
 })
 
 describe('address scoring, admin levels, and confidence interval gating', () => {
@@ -462,6 +534,9 @@ describe('address scoring, admin levels, and confidence interval gating', () => 
     )
     expect(wrongBuilding.outcome).toBe('incorrect')
     expect(wrongBuilding.wrongBuilding).toBe(true)
+    expect(wrongBuilding.reason).toBe(
+      'Correct street (Main Street), house-number mismatch: expected 15, got 17'
+    )
 
     // Missing required jurisdiction must produce abstention, not pass.
     const missingJurisdictionAddr = scoreCaseForTask(
@@ -1304,6 +1379,247 @@ describe('boundary transects and authentic MassGIS address perturbation', () => 
       )
     ).toThrow('Generated 0 address perturbation cases')
   })
+
+  test('emits unique non-Latin boundary transect case IDs that round-trip through suite loading', async () => {
+    const westGeom: PolygonGeometry = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [139.66, 35.66],
+          [139.7, 35.66],
+          [139.7, 35.7],
+          [139.66, 35.7],
+          [139.66, 35.66]
+        ]
+      ]
+    }
+    const eastGeom: PolygonGeometry = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [139.7, 35.66],
+          [139.74, 35.66],
+          [139.74, 35.7],
+          [139.7, 35.7],
+          [139.7, 35.66]
+        ]
+      ]
+    }
+
+    const dir = await mkdtemp(join(tmpdir(), 'rgb-nonlatin-transects-'))
+    TEMP_DIRS.push(dir)
+
+    const numericIdPolygons: NamedPolygonFeature[] = [
+      {
+        id: '13113',
+        name: '渋谷区',
+        countryCode: 'JP',
+        properties: {},
+        geometry: westGeom,
+        bbox: computeGeometryBbox(westGeom)
+      },
+      {
+        id: '13104',
+        name: '新宿区',
+        countryCode: 'JP',
+        properties: {},
+        geometry: eastGeom,
+        bbox: computeGeometryBbox(eastGeom)
+      }
+    ]
+    const numericCases = generateBoundaryTransectCases(numericIdPolygons, {
+      suiteId: 'jp-tokyo-numeric',
+      suiteVersion: '1.0.0',
+      geography: 'jp-tokyo',
+      referenceSource: 'Synthetic Tokyo wards',
+      distancesM: [25],
+      maxStations: 1,
+      seed: 42,
+      defaultCountryCode: 'JP'
+    })
+    const { manifestPath: numManifestPath } = await writeGeneratedSuite(
+      join(dir, 'numeric'),
+      {
+        id: 'jp-tokyo-numeric',
+        version: '1.0.0',
+        title: 'Tokyo numeric IDs',
+        description: 'Non-Latin polygons with ASCII IDs',
+        collection: 'adversarial',
+        geography: 'jp-tokyo',
+        tasks: ['country', 'municipality'],
+        defaultScoringProfile: 'authoritative',
+        casesFile: 'cases.csv',
+        casesFormat: 'v2-csv',
+        referenceSources: ['Synthetic Tokyo wards']
+      },
+      numericCases
+    )
+    const loadedNumeric = await loadSuiteFromManifest(numManifestPath)
+    expect(loadedNumeric.cases).toHaveLength(2)
+    expect(
+      loadedNumeric.cases.find((c) => c.expected.municipality === '渋谷区')?.id
+    ).toBe('13104__13113_1_13113_25m')
+    expect(
+      loadedNumeric.cases.find((c) => c.expected.municipality === '新宿区')?.id
+    ).toBe('13104__13113_1_13104_25m')
+
+    const unicodeIdPolygons: NamedPolygonFeature[] = [
+      {
+        id: '渋谷',
+        name: '渋谷区',
+        countryCode: 'JP',
+        properties: {},
+        geometry: westGeom,
+        bbox: computeGeometryBbox(westGeom)
+      },
+      {
+        id: '新宿',
+        name: '新宿区',
+        countryCode: 'JP',
+        properties: {},
+        geometry: eastGeom,
+        bbox: computeGeometryBbox(eastGeom)
+      }
+    ]
+    const unicodeCases = generateBoundaryTransectCases(unicodeIdPolygons, {
+      suiteId: 'jp-tokyo-unicode',
+      suiteVersion: '1.0.0',
+      geography: 'jp-tokyo',
+      referenceSource: 'Synthetic Tokyo wards',
+      distancesM: [25],
+      maxStations: 1,
+      seed: 42,
+      defaultCountryCode: 'JP'
+    })
+    const { manifestPath: uniManifestPath } = await writeGeneratedSuite(
+      join(dir, 'unicode'),
+      {
+        id: 'jp-tokyo-unicode',
+        version: '1.0.0',
+        title: 'Tokyo Unicode IDs',
+        description: 'Non-Latin polygons with Unicode IDs',
+        collection: 'adversarial',
+        geography: 'jp-tokyo',
+        tasks: ['country', 'municipality'],
+        defaultScoringProfile: 'authoritative',
+        casesFile: 'cases.csv',
+        casesFormat: 'v2-csv',
+        referenceSources: ['Synthetic Tokyo wards']
+      },
+      unicodeCases
+    )
+    const loadedUnicode = await loadSuiteFromManifest(uniManifestPath)
+    expect(loadedUnicode.cases).toHaveLength(2)
+    expect(
+      loadedUnicode.cases.find((c) => c.expected.municipality === '渋谷区')?.id
+    ).toBe('新宿__渋谷_1_渋谷_25m')
+    expect(
+      loadedUnicode.cases.find((c) => c.expected.municipality === '新宿区')?.id
+    ).toBe('新宿__渋谷_1_新宿_25m')
+  })
+
+  test('reads RFC 7946 feature-level id and content-hashes id-less address points invariantly to feature order', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'rgb-rfc7946-'))
+    TEMP_DIRS.push(dir)
+
+    const topLevelFeatures = [
+      {
+        type: 'Feature',
+        id: 'feat_1',
+        geometry: { type: 'Point', coordinates: [-71.101, 42.371] },
+        properties: { house_number: '11', street: 'Main St', city: 'Cambridge' }
+      },
+      {
+        type: 'Feature',
+        id: 'feat_2',
+        geometry: { type: 'Point', coordinates: [-71.102, 42.372] },
+        properties: { house_number: '12', street: 'Main St', city: 'Cambridge' }
+      },
+      {
+        type: 'Feature',
+        id: 'feat_3',
+        geometry: { type: 'Point', coordinates: [-71.103, 42.373] },
+        properties: { house_number: '13', street: 'Main St', city: 'Cambridge' }
+      },
+      {
+        type: 'Feature',
+        id: 'feat_4',
+        geometry: { type: 'Point', coordinates: [-71.104, 42.374] },
+        properties: { house_number: '14', street: 'Main St', city: 'Cambridge' }
+      }
+    ]
+    const fwdPath = join(dir, 'fwd.geojson')
+    const revPath = join(dir, 'rev.geojson')
+    await writeFile(
+      fwdPath,
+      JSON.stringify({ type: 'FeatureCollection', features: topLevelFeatures })
+    )
+    await writeFile(
+      revPath,
+      JSON.stringify({
+        type: 'FeatureCollection',
+        features: [...topLevelFeatures].reverse()
+      })
+    )
+
+    const genOpts = {
+      suiteId: 'rfc7946-order',
+      suiteVersion: '1.0.0',
+      geography: 'us-ma',
+      referenceSource: 'Synthetic RFC 7946',
+      distancesM: [0],
+      maxSourcePoints: 1,
+      seed: 20261219
+    }
+    const fwdCases = generateAddressPerturbationCases(
+      await loadAddressPointFeatures(fwdPath),
+      genOpts
+    )
+    const revCases = generateAddressPerturbationCases(
+      await loadAddressPointFeatures(revPath),
+      genOpts
+    )
+    expect(revCases).toEqual(fwdCases)
+    expect(fwdCases).toHaveLength(1)
+    expect(fwdCases[0]?.sourcePointId).toMatch(/^feat_[1-4]$/)
+
+    const noIdFeatures = [
+      {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [-71.111, 42.381] },
+        properties: { house_number: '21', street: 'Oak St', city: 'Cambridge' }
+      },
+      {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [-71.112, 42.382] },
+        properties: { house_number: '22', street: 'Oak St', city: 'Cambridge' }
+      }
+    ]
+    const noIdFwdPath = join(dir, 'noid-fwd.geojson')
+    const noIdRevPath = join(dir, 'noid-rev.geojson')
+    await writeFile(
+      noIdFwdPath,
+      JSON.stringify({ type: 'FeatureCollection', features: noIdFeatures })
+    )
+    await writeFile(
+      noIdRevPath,
+      JSON.stringify({
+        type: 'FeatureCollection',
+        features: [...noIdFeatures].reverse()
+      })
+    )
+    const noIdFwdCases = generateAddressPerturbationCases(
+      await loadAddressPointFeatures(noIdFwdPath),
+      genOpts
+    )
+    const noIdRevCases = generateAddressPerturbationCases(
+      await loadAddressPointFeatures(noIdRevPath),
+      genOpts
+    )
+    expect(noIdRevCases).toEqual(noIdFwdCases)
+    expect(noIdFwdCases).toHaveLength(1)
+    expect(noIdFwdCases[0]?.sourcePointId).toMatch(/^addr_[0-9a-f]{12}$/)
+  })
 })
 
 describe('GIS exports (GeoJSON, CSV, atomic GeoPackage)', () => {
@@ -1406,6 +1722,72 @@ describe('GIS exports (GeoJSON, CSV, atomic GeoPackage)', () => {
     } finally {
       dispDb.close()
     }
+  })
+
+  test('omits uncaptured 25m rows on nominatim-0m GIS exports while preserving all 48 recorded rows on full address archive', async () => {
+    const nom0mReport = await replayArchive({
+      archivePath: resolve(
+        REPO_ROOT,
+        'results/us-ma-cambridge-somerville-addresses-nominatim-0m-2026-12-19.json'
+      ),
+      repoRoot: REPO_ROOT,
+      renormalizeRaw: true
+    })
+    const nom0mGeoJson = buildGeoJsonFeatureCollection(nom0mReport)
+    const nom0mFeatures = Array.isArray(nom0mGeoJson.features)
+      ? nom0mGeoJson.features
+      : []
+    expect(nom0mFeatures).toHaveLength(12)
+    for (const feature of nom0mFeatures) {
+      expect(typeof feature).toBe('object')
+      expect(feature).not.toBeNull()
+      const props =
+        typeof feature === 'object' &&
+        feature !== null &&
+        'properties' in feature &&
+        typeof feature.properties === 'object' &&
+        feature.properties !== null
+          ? feature.properties
+          : null
+      expect(props).not.toBeNull()
+      if (props !== null && 'case_id' in props && 'response_status' in props) {
+        expect(String(props.case_id)).toEndWith('_0m')
+        expect(props.response_status).not.toBe('unavailable')
+      }
+    }
+
+    const nom0mCsvLines = formatResultsCsv(nom0mReport)
+      .split('\n')
+      .filter((line) => line.trim() !== '')
+    expect(nom0mCsvLines).toHaveLength(13)
+
+    const dir = await mkdtemp(join(tmpdir(), 'rgb-gis-uncaptured-'))
+    TEMP_DIRS.push(dir)
+    const nom0mGpkgPath = join(dir, 'nominatim-0m.gpkg')
+    await writeGeoPackageExport(nom0mGpkgPath, nom0mReport)
+    const nom0mDb = new Database(nom0mGpkgPath, { readonly: true })
+    try {
+      const countRow = nom0mDb
+        .query('SELECT count(*) as n FROM benchmark_results')
+        .get()
+      expect(countRow).toEqual({ n: 12 })
+    } finally {
+      nom0mDb.close()
+    }
+
+    const fullReport = await replayArchive({
+      archivePath: resolve(
+        REPO_ROOT,
+        'results/us-ma-cambridge-somerville-addresses-2026-12-19.json'
+      ),
+      repoRoot: REPO_ROOT,
+      renormalizeRaw: true
+    })
+    const fullGeoJson = buildGeoJsonFeatureCollection(fullReport)
+    const fullFeatures = Array.isArray(fullGeoJson.features)
+      ? fullGeoJson.features
+      : []
+    expect(fullFeatures).toHaveLength(48)
   })
 })
 

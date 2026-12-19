@@ -17,6 +17,7 @@ import {
   normalizePostalCode,
   normalizeStreetName
 } from './scoring.ts'
+import { canonicalJson, sha256Hex } from './suites.ts'
 import type {
   AddressCandidate,
   BenchmarkCase,
@@ -59,13 +60,74 @@ function escapeCsvCell(value: string | number | boolean | undefined | null): str
   return str
 }
 
-function slugify(value: string): string {
+function asciiSlug(value: string): string {
   return value
     .normalize('NFD')
     .replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
+}
+
+function unicodeSlug(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '_')
+    .replace(/^_+|_+$/g, '')
+}
+
+function buildPolygonSlugMap(
+  polygons: readonly NamedPolygonFeature[]
+): ReadonlyMap<NamedPolygonFeature, string> {
+  const nameAsciiCounts = new Map<string, number>()
+  const idAsciiCounts = new Map<string, number>()
+  for (const poly of polygons) {
+    const nameAscii = asciiSlug(poly.name)
+    if (nameAscii !== '') {
+      nameAsciiCounts.set(nameAscii, (nameAsciiCounts.get(nameAscii) ?? 0) + 1)
+    }
+    const idAscii = asciiSlug(poly.id)
+    if (idAscii !== '') {
+      idAsciiCounts.set(idAscii, (idAsciiCounts.get(idAscii) ?? 0) + 1)
+    }
+  }
+
+  const usedSlugs = new Set<string>()
+  const slugMap = new Map<NamedPolygonFeature, string>()
+  for (const poly of polygons) {
+    const nameAscii = asciiSlug(poly.name)
+    let assigned: string
+    if (
+      nameAscii !== '' &&
+      nameAsciiCounts.get(nameAscii) === 1 &&
+      !usedSlugs.has(nameAscii)
+    ) {
+      assigned = nameAscii
+    } else {
+      const idAscii = asciiSlug(poly.id)
+      if (
+        idAscii !== '' &&
+        idAsciiCounts.get(idAscii) === 1 &&
+        !usedSlugs.has(idAscii)
+      ) {
+        assigned = idAscii
+      } else {
+        const uni = unicodeSlug(poly.id) || unicodeSlug(poly.name)
+        if (uni !== '' && !usedSlugs.has(uni)) {
+          assigned = uni
+        } else {
+          assigned = `${uni || 'poly'}_${sha256Hex(canonicalJson({ id: poly.id, name: poly.name, geometry: poly.geometry })).slice(0, 8)}`
+        }
+      }
+    }
+    usedSlugs.add(assigned)
+    slugMap.set(poly, assigned)
+  }
+
+  return slugMap
 }
 
 export type TransectGenerationOptions = {
@@ -238,15 +300,16 @@ export function generateBoundaryTransectCases(
     }
   }
 
+  const slugMap = buildPolygonSlugMap(orderedPolygons)
   const cases: BenchmarkCase[] = []
   let acceptedStations = 0
   const seenPairCounts = new Map<string, number>()
 
   for (const station of stations) {
     if (acceptedStations >= maxStations) break
-    const pairKey = [slugify(station.polyA.name), slugify(station.polyB.name)]
-      .sort()
-      .join('__')
+    const slugA = slugMap.get(station.polyA) ?? 'poly'
+    const slugB = slugMap.get(station.polyB) ?? 'poly'
+    const pairKey = [slugA, slugB].sort().join('__')
     const pairIdx = (seenPairCounts.get(pairKey) ?? 0) + 1
     const pairId = `${pairKey}_${pairIdx}`
 
@@ -274,7 +337,7 @@ export function generateBoundaryTransectCases(
         ) &&
         !polygons.some(
           (other) =>
-            other.id !== station.polyA.id &&
+            other !== station.polyA &&
             pointInGeometry(ptA.longitude, ptA.latitude, other.geometry, other.bbox)
         )
       const inOnlyB =
@@ -286,7 +349,7 @@ export function generateBoundaryTransectCases(
         ) &&
         !polygons.some(
           (other) =>
-            other.id !== station.polyB.id &&
+            other !== station.polyB &&
             pointInGeometry(ptB.longitude, ptB.latitude, other.geometry, other.bbox)
         )
       if (!inOnlyA || !inOnlyB) continue
@@ -321,7 +384,7 @@ export function generateBoundaryTransectCases(
 
       pairCases.push(
         {
-          id: `${pairId}_${slugify(station.polyA.name)}_${distanceM}m`,
+          id: `${pairId}_${slugA}_${distanceM}m`,
           latitude: ptA.latitude,
           longitude: ptA.longitude,
           category: 'boundary_transect',
@@ -342,7 +405,7 @@ export function generateBoundaryTransectCases(
           notes: `Measured ${measuredA}m (nominal ${distanceM}m) inside ${station.polyA.name} across shared boundary with ${station.polyB.name}`
         },
         {
-          id: `${pairId}_${slugify(station.polyB.name)}_${distanceM}m`,
+          id: `${pairId}_${slugB}_${distanceM}m`,
           latitude: ptB.latitude,
           longitude: ptB.longitude,
           category: 'boundary_transect',
@@ -662,8 +725,28 @@ export function generateAddressPerturbationCases(
 
   const cases: BenchmarkCase[] = []
   const selectedGroups = canonicalGroups.slice(0, maxSourcePoints)
+  const asciiIdCounts = new Map<string, number>()
+  const unicodeIdCounts = new Map<string, number>()
+  for (const group of selectedGroups) {
+    const aSlug = asciiSlug(group.primaryId)
+    if (aSlug !== '') {
+      asciiIdCounts.set(aSlug, (asciiIdCounts.get(aSlug) ?? 0) + 1)
+    }
+    const uSlug = unicodeSlug(group.primaryId)
+    if (uSlug !== '') {
+      unicodeIdCounts.set(uSlug, (unicodeIdCounts.get(uSlug) ?? 0) + 1)
+    }
+  }
 
   for (const group of selectedGroups) {
+    const aSlug = asciiSlug(group.primaryId)
+    const uSlug = unicodeSlug(group.primaryId)
+    const groupSlug =
+      aSlug !== '' && asciiIdCounts.get(aSlug) === 1
+        ? aSlug
+        : uSlug !== '' && unicodeIdCounts.get(uSlug) === 1
+          ? uSlug
+          : `${uSlug || 'addr'}_${sha256Hex(group.coordKey).slice(0, 8)}`
     const bearingDeg = Math.round(rng() * 360)
     const countryCode = options.defaultCountryCode?.toUpperCase()
     const primaryAddr = group.validAddresses[0]
@@ -746,7 +829,7 @@ export function generateAddressPerturbationCases(
             }
 
       cases.push({
-        id: `${slugify(group.primaryId)}_${offsetM}m`,
+        id: `${groupSlug}_${offsetM}m`,
         latitude: displaced.latitude,
         longitude: displaced.longitude,
         category: `address_${group.centroidType}`,

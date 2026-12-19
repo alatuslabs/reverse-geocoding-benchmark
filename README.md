@@ -24,7 +24,7 @@ Results are reported separately for each task, geography, and suite collection. 
 | `locality` | Curated settlement references | Correct locality, hierarchy mismatch count |
 | `postal_code` | Official postal records | Exact normalized match, abstention rate |
 | `street` | Named road networks | Normalized street match within jurisdiction, displacement |
-| `address` | Authoritative address points (0m) | Exact address, wrong-building rate, street-only abstentions |
+| `address` | Authoritative address points (0m) | Exact address, house-number mismatch rate, street-only abstentions |
 | `address_recovery` | Perturbed address points (>0m) | Recovery of original address under positional noise |
 | `water_uninhabited` | Land and water coverage | Validated-empty abstention accuracy, false-positive rate |
 
@@ -58,7 +58,7 @@ This suite contains 12 distinct MassGIS Master Address Points (`BC` building cen
 
 Replay offline from the `01:46Z` full 24-case run ([`results/us-ma-cambridge-somerville-addresses-2026-12-19.json`](results/us-ma-cambridge-somerville-addresses-2026-12-19.json)) and the `01:23Z` complete 12-point `0m` Nominatim capture preserved from before co-located grouping changed the `25m` displaced coordinates ([`results/us-ma-cambridge-somerville-addresses-nominatim-0m-2026-12-19.json`](results/us-ma-cambridge-somerville-addresses-nominatim-0m-2026-12-19.json)):
 
-| Provider | Municipality (0m) | Postal code (0m) | Street (0m) | Address (0m) | Wrong bldg / Ambig / St-only (0m) | Address recovery (25m) |
+| Provider | Municipality (0m) | Postal code (0m) | Street (0m) | Address (0m) | House-num mismatch / Ambig / St-only (0m) | Address recovery (25m) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Photon (`01:46Z` archive) | 11/12 (91.7%) | 10/12 (83.3%) | 10/12 (83.3%) | 4/12 (33.3%) | 5 / 0 / 1 | 0/12 (0.0%) |
 | OSM Nominatim (`zoom=18`, `01:23Z` `0m` capture)\* | 10/12 (83.3%) | 10/12 (83.3%) | 7/12 (58.3%) | 4/12 (33.3%) | 1 / 0 / 2 | n/a |
@@ -70,10 +70,10 @@ Replay offline from the `01:46Z` full 24-case run ([`results/us-ma-cambridge-som
 
 Observed failure modes and reference notes in the archived responses:
 
-- **Contrasting `0m` failure modes across all 12 points.** Both Photon and Nominatim tie at `4/12 (33.3%)` exact address matches. Photon snaps to adjacent wrong buildings (`5` wrong-building errors, `1` street-only abstention). Nominatim abstains to the street more often (`1` wrong-building error on `10 Cameron Ave`, `2` street-only abstentions on `22 New St` and `6|6A Chester St`), and it snaps across the border to Somerville on both `3617887_0m` (`0.4m` from the boundary) and `3617249_0m` (`10.1m` from the boundary).
-- **Multi-address grouping.** Four sampled buildings carry multiple valid MassGIS house numbers at identical coordinates (`23|25 Vincent St`, `6|6A Chester St`, `41|43 Fifth St`, `181|185 Washington St`). Nominatim's `23;25 Vincent Street` (`3619138_0m`) passes as an exact match rather than a wrong-building error.
+- **Contrasting `0m` failure modes across all 12 points.** Both Photon and Nominatim tie at `4/12 (33.3%)` exact address matches. Photon returns a different house number on the matched street on 5 cases and abstains to the street on 1 case. Nominatim abstains to the street on 2 cases (`22 New St` and `6|6A Chester St`) and returns a different house number on the matched street on 1 case (`14 Cameron Ave` for `10 Cameron Ave`). Nominatim also snaps across the municipal border to Somerville on `3617887_0m` (`0.4m` from the boundary) and `3617249_0m` (`10.1m` from the boundary). Because point-only address references lack building footprints, a different house number on the matched street establishes a same-street house-number mismatch rather than a confirmed wrong building.
+- **Multi-address grouping.** Four sampled buildings carry multiple valid MassGIS house numbers at identical coordinates (`23|25 Vincent St`, `6|6A Chester St`, `41|43 Fifth St`, `181|185 Washington St`). Nominatim's `23;25 Vincent Street` (`3619138_0m`) passes as an exact match rather than a house-number mismatch.
 - **Boundary-sensitive reference point.** Parcel centroid `3617887_0m` (`1437 Cambridge St`) lies **0.4m** from the MassGIS Census 2020 municipal boundary and has `boundary_sensitive=true` in `cases.csv`.
-- **OSM data and snapping errors.** Both providers returned transposed OSM postcode `02318` for `02138` and `2 Prescott Street` for `391 Harvard Street` (`3620324_0m`). Photon snapped `3617249_0m` (`PC`, 10.1m from the border) to Somerville. All `25m` offsets landed on neighboring buildings or cross streets.
+- **OSM data and snapping errors.** Both providers returned transposed OSM postcode `02318` for `02138` and `2 Prescott Street` for `391 Harvard Street` (`3620324_0m`). Photon snapped `3617249_0m` (`PC`, 10.1m from the border) to Somerville. On the 12 displaced `25m` recovery queries, Photon returned a different house number on the original street on 4 cases and snapped to addresses on neighboring or cross streets on 6 cases. On the other 2 cases, Photon abstained with no street or house number on non-address features (an unnamed secondary road segment on `3627289_25m` and Alewife Linear Park on `3621954_25m`). Across Nominatim's 3 non-rate-limited `25m` queries in the `01:46Z` run, 2 snapped to cross-street addresses (`3 Boston Street` and `97;97-R Walden Street`) and `3620324_25m` returned `Harvard Street` without a house number.
 
 ## Historical suite (`historical-2026-12`)
 

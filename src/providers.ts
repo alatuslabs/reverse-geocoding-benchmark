@@ -19,13 +19,17 @@ import {
   normalizeMapboxResponse,
   normalizeOndeResponse,
   normalizeOsmResponse,
-  normalizePhotonResponse
+  normalizePhotonResponse,
+  redactUrlSecrets,
+  sanitizeProviderPayload
 } from './normalize.ts'
 import type {
   BenchmarkTask,
   NormalizedResponse,
   ProviderCapabilities
 } from './types.ts'
+
+export { redactUrlSecrets, sanitizeProviderPayload }
 
 export const BENCHMARK_USER_AGENT =
   'reverse-geocoding-benchmark/2.0 (https://github.com/alatuslabs/reverse-geocoding-benchmark)'
@@ -130,16 +134,10 @@ function isPublicHost(urlString: string, publicHosts: ReadonlySet<string>): bool
   }
 }
 
-const URL_SECRET_PARAM_RE =
-  /([?&](?:key|apiKey|apikey|access_token|token)=)[^&\s"')]+/gi
-
-export function redactUrlSecrets(message: string): string {
-  return message.replace(URL_SECRET_PARAM_RE, '$1[REDACTED]')
-}
-
 async function fetchJsonTimed(
   url: string,
-  headers: Readonly<Record<string, string>>
+  headers: Readonly<Record<string, string>>,
+  secrets?: readonly string[]
 ): Promise<{ readonly body: unknown; readonly latencyMs: number }> {
   const started = performance.now()
   try {
@@ -150,13 +148,17 @@ async function fetchJsonTimed(
     const latencyMs = Math.round(performance.now() - started)
     if (!response.ok) {
       throw new Error(
-        redactUrlSecrets(`HTTP ${response.status} ${response.statusText}`.trim())
+        redactUrlSecrets(
+          `HTTP ${response.status} ${response.statusText}`.trim(),
+          secrets
+        )
       )
     }
-    return { body: await response.json(), latencyMs }
+    const rawJson: unknown = await response.json()
+    return { body: sanitizeProviderPayload(rawJson, secrets), latencyMs }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    throw new Error(redactUrlSecrets(message))
+    throw new Error(redactUrlSecrets(message, secrets))
   }
 }
 
@@ -424,6 +426,7 @@ function makeLocationIqProvider(options: {
     },
     delayMs: LOCATIONIQ_DELAY_MS,
     lookup: async (lat, lon) => {
+      const secrets = [options.apiKey]
       const url = new URL('https://us1.locationiq.com/v1/reverse')
       url.searchParams.set('key', options.apiKey)
       url.searchParams.set('lat', String(lat))
@@ -443,36 +446,50 @@ function makeLocationIqProvider(options: {
         })
         const latencyMs = Math.round(performance.now() - started)
         if (response.status === 404) {
-          const body: unknown = await response.json().catch(() => null)
+          const rawBody: unknown = await response.json().catch(() => null)
+          const body = sanitizeProviderPayload(rawBody, secrets)
           if (
             isRecord(body) &&
             typeof body.error === 'string' &&
             body.error.trim().toLowerCase() === 'unable to geocode'
           ) {
             return attachLatency(
-              normalizeOsmResponse(body, { latitude: lat, longitude: lon }),
+              normalizeOsmResponse(
+                body,
+                { latitude: lat, longitude: lon },
+                secrets
+              ),
               latencyMs
             )
           }
           throw new Error(
-            redactUrlSecrets(`HTTP ${response.status} ${response.statusText}`.trim())
+            redactUrlSecrets(
+              `HTTP ${response.status} ${response.statusText}`.trim(),
+              secrets
+            )
           )
         }
         if (!response.ok) {
           throw new Error(
-            redactUrlSecrets(`HTTP ${response.status} ${response.statusText}`.trim())
+            redactUrlSecrets(
+              `HTTP ${response.status} ${response.statusText}`.trim(),
+              secrets
+            )
           )
         }
+        const rawJson: unknown = await response.json()
+        const body = sanitizeProviderPayload(rawJson, secrets)
         return attachLatency(
-          normalizeOsmResponse(await response.json(), {
-            latitude: lat,
-            longitude: lon
-          }),
+          normalizeOsmResponse(
+            body,
+            { latitude: lat, longitude: lon },
+            secrets
+          ),
           latencyMs
         )
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
-        throw new Error(redactUrlSecrets(message))
+        throw new Error(redactUrlSecrets(message, secrets))
       }
     }
   }
@@ -695,16 +712,25 @@ export function createProviderRegistry(
       },
       delayMs: PAID_API_DELAY_MS,
       lookup: async (lat, lon) => {
+        const secrets = [ondeApiKey]
         const url = new URL('/v1/cities/reverse', ondeBaseUrl)
         url.searchParams.set('latitude', String(lat))
         url.searchParams.set('longitude', String(lon))
-        const { body, latencyMs } = await fetchJsonTimed(url.toString(), {
-          Authorization: `Bearer ${ondeApiKey}`,
-          'User-Agent': userAgent,
-          Accept: 'application/json'
-        })
+        const { body, latencyMs } = await fetchJsonTimed(
+          url.toString(),
+          {
+            Authorization: `Bearer ${ondeApiKey}`,
+            'User-Agent': userAgent,
+            Accept: 'application/json'
+          },
+          secrets
+        )
         return attachLatency(
-          normalizeOndeResponse(body, { latitude: lat, longitude: lon }),
+          normalizeOndeResponse(
+            body,
+            { latitude: lat, longitude: lon },
+            secrets
+          ),
           latencyMs
         )
       }
@@ -728,16 +754,25 @@ export function createProviderRegistry(
       },
       delayMs: PAID_API_DELAY_MS,
       lookup: async (lat, lon) => {
+        const secrets = [googleMapsApiKey]
         const url = new URL('https://maps.googleapis.com/maps/api/geocode/json')
         url.searchParams.set('latlng', `${lat},${lon}`)
         url.searchParams.set('language', 'en')
         url.searchParams.set('key', googleMapsApiKey)
-        const { body, latencyMs } = await fetchJsonTimed(url.toString(), {
-          'User-Agent': userAgent,
-          Accept: 'application/json'
-        })
+        const { body, latencyMs } = await fetchJsonTimed(
+          url.toString(),
+          {
+            'User-Agent': userAgent,
+            Accept: 'application/json'
+          },
+          secrets
+        )
         return attachLatency(
-          normalizeGoogleResponse(body, { latitude: lat, longitude: lon }),
+          normalizeGoogleResponse(
+            body,
+            { latitude: lat, longitude: lon },
+            secrets
+          ),
           latencyMs
         )
       }
@@ -762,17 +797,26 @@ export function createProviderRegistry(
       },
       delayMs: PAID_API_DELAY_MS,
       lookup: async (lat, lon) => {
+        const secrets = [mapboxAccessToken]
         const url = new URL('https://api.mapbox.com/search/geocode/v6/reverse')
         url.searchParams.set('longitude', String(lon))
         url.searchParams.set('latitude', String(lat))
         url.searchParams.set('language', 'en')
         url.searchParams.set('access_token', mapboxAccessToken)
-        const { body, latencyMs } = await fetchJsonTimed(url.toString(), {
-          'User-Agent': userAgent,
-          Accept: 'application/json'
-        })
+        const { body, latencyMs } = await fetchJsonTimed(
+          url.toString(),
+          {
+            'User-Agent': userAgent,
+            Accept: 'application/json'
+          },
+          secrets
+        )
         return attachLatency(
-          normalizeMapboxResponse(body, { latitude: lat, longitude: lon }),
+          normalizeMapboxResponse(
+            body,
+            { latitude: lat, longitude: lon },
+            secrets
+          ),
           latencyMs
         )
       }
@@ -796,6 +840,7 @@ export function createProviderRegistry(
       },
       delayMs: PAID_API_DELAY_MS,
       lookup: async (lat, lon) => {
+        const secrets = [geoapifyApiKey]
         const url = new URL('https://api.geoapify.com/v1/geocode/reverse')
         url.searchParams.set('lat', String(lat))
         url.searchParams.set('lon', String(lon))
@@ -803,12 +848,20 @@ export function createProviderRegistry(
         url.searchParams.set('format', 'geojson')
         url.searchParams.set('limit', '1')
         url.searchParams.set('apiKey', geoapifyApiKey)
-        const { body, latencyMs } = await fetchJsonTimed(url.toString(), {
-          'User-Agent': userAgent,
-          Accept: 'application/json'
-        })
+        const { body, latencyMs } = await fetchJsonTimed(
+          url.toString(),
+          {
+            'User-Agent': userAgent,
+            Accept: 'application/json'
+          },
+          secrets
+        )
         return attachLatency(
-          normalizeGeoapifyResponse(body, { latitude: lat, longitude: lon }),
+          normalizeGeoapifyResponse(
+            body,
+            { latitude: lat, longitude: lon },
+            secrets
+          ),
           latencyMs
         )
       }

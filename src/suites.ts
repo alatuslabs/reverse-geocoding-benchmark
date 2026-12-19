@@ -177,8 +177,13 @@ function parseV2CasesCsv(
     }
     seen.add(id)
 
-    const latitude = Number(requireColumn(row, headers, 'latitude', index))
-    const longitude = Number(requireColumn(row, headers, 'longitude', index))
+    const latRaw = requireColumn(row, headers, 'latitude', index)
+    const lonRaw = requireColumn(row, headers, 'longitude', index)
+    if (latRaw === '' || lonRaw === '') {
+      throw new Error(`Invalid coordinates for case "${id}"`)
+    }
+    const latitude = Number(latRaw)
+    const longitude = Number(lonRaw)
     if (
       !Number.isFinite(latitude) ||
       latitude < -90 ||

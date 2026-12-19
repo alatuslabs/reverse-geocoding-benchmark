@@ -104,6 +104,13 @@ function buildRowIndex(report: EvaluationReport): {
     for (const item of report.cases) {
       const response = responseByCase.get(item.id)
       const taskMap = entryLookup.get(`${run.provider.id}::${item.id}`)
+      if (
+        response === undefined &&
+        (taskMap === undefined ||
+          [...taskMap.values()].every((entry) => entry.outcome === 'unsupported'))
+      ) {
+        continue
+      }
       const outcomeFor = (task: BenchmarkTask): string | null =>
         taskMap?.get(task)?.outcome ?? null
 
@@ -129,7 +136,7 @@ function buildRowIndex(report: EvaluationReport): {
         category: item.category,
         collection: item.collection,
         scoring_profile: report.scoringProfile,
-        response_status: response?.status ?? 'unavailable',
+        response_status: response?.status ?? 'untested',
         expected_country:
           item.expected.countryCode ?? item.expected.recoveryCountryCode ?? null,
         returned_country: response?.countryCode ?? null,

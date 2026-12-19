@@ -783,4 +783,101 @@ describe('provider request construction and structured normalization', () => {
     expect(meta?.sourcePath).toBe('cities500.txt')
     expect(String(meta?.sourcePath)).not.toContain(dir)
   })
+
+  test('redacts URL query secrets, Bearer tokens, and bare API keys from HTTP 200 JSON error payloads in both error and raw', async () => {
+    const secrets = {
+      google: 'AIzaDummyGoogleSecret999',
+      geoapify: 'geoDummySecret456',
+      locationiq: 'liqDummySecret789',
+      onde: 'onde_sk_dummySecret321'
+    } as const
+
+    stubFetch((url) => {
+      if (url.hostname === 'maps.googleapis.com') {
+        return jsonResponse({
+          status: 'REQUEST_DENIED',
+          error_message: `Invalid request ${url.toString()}`,
+          details: {
+            echoedKey: secrets.google,
+            encodedUrl: encodeURIComponent(url.toString())
+          }
+        })
+      }
+      if (url.hostname === 'api.geoapify.com') {
+        return jsonResponse({
+          error: 'Unauthorized',
+          message: `Invalid apiKey in ${url.toString()}`,
+          meta: { credentials: [secrets.geoapify] }
+        })
+      }
+      if (url.hostname === 'us1.locationiq.com') {
+        return jsonResponse({
+          error: `Invalid key for ${url.toString()}`,
+          debug: { provided: secrets.locationiq }
+        })
+      }
+      if (url.hostname === 'api.onde.earth') {
+        return jsonResponse({
+          error: {
+            message: `Rejected Authorization: Bearer ${secrets.onde} for ${url.toString()}&key=${secrets.onde}`,
+            context: { apiKey: secrets.onde }
+          }
+        })
+      }
+      throw new Error(`Unexpected host ${url.hostname}`)
+    })
+
+    const registry = createProviderRegistry({
+      cacheDir: '.cache',
+      googleMapsApiKey: secrets.google,
+      geoapifyApiKey: secrets.geoapify,
+      locationIqApiKey: secrets.locationiq,
+      ondeApiKey: secrets.onde
+    })
+
+    const cases: readonly {
+      readonly id: keyof typeof secrets
+      readonly secret: string
+    }[] = [
+      { id: 'google', secret: secrets.google },
+      { id: 'geoapify', secret: secrets.geoapify },
+      { id: 'locationiq', secret: secrets.locationiq },
+      { id: 'onde', secret: secrets.onde }
+    ]
+
+    for (const { id, secret } of cases) {
+      const result = await getProvider(registry, id).lookup(42.36, -71.09)
+      expect(result.status).toBe('unavailable')
+      expect(result.error).toContain('[REDACTED]')
+      expect(result.error).not.toContain(secret)
+      const serializedRaw = JSON.stringify(result.raw)
+      expect(serializedRaw).toContain('[REDACTED]')
+      expect(serializedRaw).not.toContain(secret)
+    }
+
+    const directGoogle = normalizeGoogleResponse({
+      status: 'REQUEST_DENIED',
+      error_message:
+        'Invalid request https://maps.googleapis.com/maps/api/geocode/json?latlng=42,-71&key=AIzaDirectSecret111',
+      nested: {
+        encoded:
+          'https%3A%2F%2Fmaps.googleapis.com%2Fgeocode%3Fkey%3DAIzaDirectSecret111%26latlng%3D42',
+        auth: 'Bearer directBearerTok222'
+      }
+    })
+    expect(directGoogle.status).toBe('unavailable')
+    expect(directGoogle.error).toBe(
+      'Invalid request https://maps.googleapis.com/maps/api/geocode/json?latlng=42,-71&key=[REDACTED]'
+    )
+    expect(directGoogle.raw).toEqual({
+      status: 'REQUEST_DENIED',
+      error_message:
+        'Invalid request https://maps.googleapis.com/maps/api/geocode/json?latlng=42,-71&key=[REDACTED]',
+      nested: {
+        encoded:
+          'https%3A%2F%2Fmaps.googleapis.com%2Fgeocode%3Fkey%3D[REDACTED]%26latlng%3D42',
+        auth: 'Bearer [REDACTED]'
+      }
+    })
+  })
 })
