@@ -57,7 +57,7 @@ On the `locality` task (everyday city name `Tokyo` for `haneda` and `shibuya`), 
 - **Extracted fields in v1 archive:** [`results/2026-12-13.json`](results/2026-12-13.json) stored extracted `city` and `countryCode` fields rather than raw HTTP responses. Runs created with v2 store full structured responses and raw provider payloads for replay.
 - **Algorithm differences:** Nominatim does not perform pure polygon containment. Its [reverse documentation](https://nominatim.org/release-docs/latest/api/Reverse/) specifies that it finds the closest suitable OSM object at the requested zoom level.
 - **Cambridge consistency:** Both `cambridge_ma` (scored in `data/coordinates.csv`) and `mit_cambridge` (unscored in `data/metro-vs-legal.csv`) lie inside Cambridge according to [MassGIS Municipalities](https://www.mass.gov/info-details/massgis-data-municipalities).
-- **Onde historical baseline vs. regression:** In the December 2026 article, Onde City API scored 22/26 on `dataset-2026-12-08`, and its raw responses were not archived in this repository. A later release (`dataset-2026-12-13`) matched all 26 rows after fixes informed by the suite. That later run is a product regression check, not an independent evaluation.
+- **Onde historical baseline vs. regression:** In the December 2026 article, Onde City API scored 22/26 on `dataset-2026-12-08` under `historical-2026-12` (20/26 under `strict-municipality`, because it returned `Tokyo` at Haneda and Shibuya), and its raw responses were not archived in this repository. A later release (`dataset-2026-12-13`) matched all 26 historical rows after fixes informed by the suite. That later run is a product regression check, not an independent evaluation.
 
 ## Quick start
 
