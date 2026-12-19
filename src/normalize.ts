@@ -1,5 +1,10 @@
 import { haversineMeters } from './geometry.ts'
-import type { AdminHierarchy, GeoPoint, NormalizedResponse } from './types.ts'
+import type {
+  AdminHierarchy,
+  GeoPoint,
+  NormalizedResponse,
+  ProviderKind
+} from './types.ts'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -346,7 +351,9 @@ export function normalizePhotonResponse(
   const municipality = locality
   const countryCode = asCountryCode(props.countrycode)
   const postalCode = asNonEmptyString(props.postcode)
-  const street = asNonEmptyString(props.street)
+  const photonType = asNonEmptyString(props.type)
+  const street =
+    asNonEmptyString(props.street) ?? (photonType === 'street' ? name : null)
   const houseNumber = asNonEmptyString(props.housenumber)
   const adminHierarchy = buildAdminHierarchy({
     admin1: asNonEmptyString(props.state),
@@ -1028,15 +1035,32 @@ export function normalizeImportedRecord(
     admin1: asNonEmptyString(sanitizedRecord.admin1),
     admin2: asNonEmptyString(sanitizedRecord.admin2),
     admin3: asNonEmptyString(sanitizedRecord.admin3),
+    admin4: asNonEmptyString(sanitizedRecord.admin4),
     sublocality: asNonEmptyString(sanitizedRecord.sublocality)
   })
 
-  const retLat = asFiniteNumber(
-    sanitizedRecord.returnedLatitude ?? sanitizedRecord.returned_lat
-  )
-  const retLon = asFiniteNumber(
-    sanitizedRecord.returnedLongitude ?? sanitizedRecord.returned_lon
-  )
+  const featureType =
+    asNonEmptyString(sanitizedRecord.featureType) ??
+    asNonEmptyString(sanitizedRecord.feature_type)
+  const providerFeatureId =
+    asNonEmptyString(sanitizedRecord.providerFeatureId) ??
+    asNonEmptyString(sanitizedRecord.provider_feature_id) ??
+    asNonEmptyString(sanitizedRecord.featureId) ??
+    asNonEmptyString(sanitizedRecord.feature_id)
+
+  const rawCoordObj = isRecord(sanitizedRecord.returnedCoordinate)
+    ? sanitizedRecord.returnedCoordinate
+    : isRecord(sanitizedRecord.returned_coordinate)
+      ? sanitizedRecord.returned_coordinate
+      : undefined
+  const retLat =
+    asFiniteNumber(
+      sanitizedRecord.returnedLatitude ?? sanitizedRecord.returned_lat
+    ) ?? asFiniteNumber(rawCoordObj?.latitude)
+  const retLon =
+    asFiniteNumber(
+      sanitizedRecord.returnedLongitude ?? sanitizedRecord.returned_lon
+    ) ?? asFiniteNumber(rawCoordObj?.longitude)
   const returned =
     retLat !== undefined && retLon !== undefined
       ? { latitude: retLat, longitude: retLon }
@@ -1052,11 +1076,24 @@ export function normalizeImportedRecord(
     formattedAddress !== null ||
     adminHierarchy !== undefined
 
+  const hasCoordinateOrFeatureMeta =
+    retLat !== undefined ||
+    retLon !== undefined ||
+    rawCoordObj !== undefined ||
+    asFiniteNumber(
+      sanitizedRecord.displacementM ?? sanitizedRecord.displacement_m
+    ) !== undefined ||
+    asFiniteNumber(
+      sanitizedRecord.distanceKm ?? sanitizedRecord.distance_km
+    ) !== undefined ||
+    featureType !== null ||
+    providerFeatureId !== null
+
   if (rawStatus === 'empty') {
-    if (hasAnyGeoField) {
+    if (hasAnyGeoField || hasCoordinateOrFeatureMeta) {
       return errorResponse(
         'malformed',
-        'Imported record declared status "empty" while also returning geographic fields',
+        'Imported record declared status "empty" while also returning geographic, coordinate, or feature metadata fields',
         sanitizedRecord
       )
     }
@@ -1085,15 +1122,8 @@ export function normalizeImportedRecord(
     ...(houseNumber !== null ? { houseNumber } : {}),
     ...(formattedAddress !== null ? { formattedAddress } : {}),
     ...withDisplacement(query, returned),
-    ...(asNonEmptyString(sanitizedRecord.featureType) !== null
-      ? { featureType: asNonEmptyString(sanitizedRecord.featureType) ?? undefined }
-      : {}),
-    ...(asNonEmptyString(sanitizedRecord.providerFeatureId) !== null
-      ? {
-          providerFeatureId:
-            asNonEmptyString(sanitizedRecord.providerFeatureId) ?? undefined
-        }
-      : {}),
+    ...(featureType !== null ? { featureType } : {}),
+    ...(providerFeatureId !== null ? { providerFeatureId } : {}),
     ...(asNonEmptyString(sanitizedRecord.note) !== null
       ? { note: asNonEmptyString(sanitizedRecord.note) ?? undefined }
       : {}),
@@ -1105,7 +1135,8 @@ export function normalizeRawByProviderId(
   providerId: string,
   raw: unknown,
   query?: GeoPoint,
-  secrets?: readonly string[]
+  secrets?: readonly string[],
+  providerKind?: ProviderKind
 ): NormalizedResponse | null {
   switch (providerId) {
     case 'nominatim':
@@ -1125,7 +1156,12 @@ export function normalizeRawByProviderId(
       return normalizeMapboxResponse(raw, query, secrets)
     case 'geoapify':
       return normalizeGeoapifyResponse(raw, query, secrets)
+    case 'imported':
+      return normalizeImportedRecord(raw, query, secrets)
     default:
+      if (providerKind === 'imported') {
+        return normalizeImportedRecord(raw, query, secrets)
+      }
       return null
   }
 }

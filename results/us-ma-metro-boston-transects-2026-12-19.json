@@ -2,7 +2,7 @@
   "schemaVersion": "2.0.0",
   "generatedAt": "2026-12-19T01:57:28.186Z",
   "scoringProfile": "authoritative",
-  "scoringSpecVersion": "2.2.0",
+  "scoringSpecVersion": "2.3.0",
   "evaluatedTasks": [
     "country",
     "municipality"
@@ -289,8 +289,8 @@
         "kind": "hosted",
         "deploymentScale": "small_sample_only",
         "configVersion": "2.0.0",
-        "extractionRuleVersion": "2.2.0",
-        "extractionRule": "municipality=properties.city (or properties.name when osm_value=city|town|village); locality=municipality; street=properties.street; houseNumber=properties.housenumber",
+        "extractionRuleVersion": "2.3.0",
+        "extractionRule": "municipality=properties.city (or properties.name when osm_value=city|town|village); locality=municipality; street=properties.street (or properties.name when type=street); houseNumber=properties.housenumber",
         "supportedTasks": [
           "country",
           "admin_hierarchy",
@@ -318,6 +318,7 @@
               "sublocality": "Allston"
             },
             "postalCode": "02215",
+            "street": "Soldiers Field Road",
             "returnedCoordinate": {
               "latitude": 42.3525922,
               "longitude": -71.114333
@@ -378,6 +379,7 @@
               "sublocality": "Allston"
             },
             "postalCode": "02215",
+            "street": "Soldiers Field Road",
             "returnedCoordinate": {
               "latitude": 42.3525922,
               "longitude": -71.114333
@@ -438,6 +440,7 @@
               "sublocality": "Allston"
             },
             "postalCode": "02215",
+            "street": "Soldiers Field Road",
             "returnedCoordinate": {
               "latitude": 42.3525922,
               "longitude": -71.114333
@@ -747,6 +750,7 @@
               "sublocality": "North Brookline"
             },
             "postalCode": "02446",
+            "street": "Harvard Street",
             "returnedCoordinate": {
               "latitude": 42.3480898,
               "longitude": -71.1292602
@@ -867,6 +871,7 @@
               "sublocality": "North Brookline"
             },
             "postalCode": "02446",
+            "street": "Harvard Street",
             "returnedCoordinate": {
               "latitude": 42.3468265,
               "longitude": -71.1284575
@@ -1545,6 +1550,7 @@
               "sublocality": "West Roxbury"
             },
             "postalCode": "02245",
+            "street": "West Loop Trail",
             "returnedCoordinate": {
               "latitude": 42.2994329,
               "longitude": -71.139928
@@ -1605,6 +1611,7 @@
               "sublocality": "South Brookline"
             },
             "postalCode": "02245",
+            "street": "Mount Walley Avenue",
             "returnedCoordinate": {
               "latitude": 42.3027622,
               "longitude": -71.144389
@@ -1661,7 +1668,7 @@
         "kind": "hosted",
         "deploymentScale": "small_sample_only",
         "configVersion": "2.1.0",
-        "extractionRuleVersion": "2.2.0",
+        "extractionRuleVersion": "2.3.0",
         "extractionRule": "municipality=city; locality=locality (distinct); admin1=principalSubdivision; admin2=administrative[adminLevel=6]; admin3=most-specific administrative[adminLevel=8]; echoed query coordinates excluded from displacement",
         "supportedTasks": [
           "country",

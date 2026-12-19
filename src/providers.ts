@@ -374,7 +374,7 @@ function makeNominatimProvider(options: {
       kind: options.isLocal ? 'self_hosted' : 'hosted',
       deploymentScale: options.isLocal ? 'batch_capable' : 'small_sample_only',
       configVersion: `2.0.0-zoom${options.zoom}`,
-      extractionRuleVersion: '2.2.0',
+      extractionRuleVersion: '2.3.0',
       extractionRule:
         'municipality=address.city|town|village|municipality|borough|city_district; locality=address.city|town|village|hamlet|suburb|municipality; street=address.road|pedestrian|footway; houseNumber=address.house_number',
       supportedTasks: isAddress ? FULL_GEOCODER_TASKS : ADMIN_AND_CITY_TASKS,
@@ -416,7 +416,7 @@ function makeLocationIqProvider(options: {
       kind: 'hosted',
       deploymentScale: 'batch_capable',
       configVersion: `2.0.0-zoom${options.zoom}`,
-      extractionRuleVersion: '2.2.0',
+      extractionRuleVersion: '2.3.0',
       extractionRule:
         'OSM Nominatim-compatible mapping: municipality=address.city|town|village|municipality|borough|city_district; locality=address.city|town|village|hamlet|suburb|municipality; street=address.road|pedestrian|footway; houseNumber=address.house_number',
       supportedTasks: isAddress ? FULL_GEOCODER_TASKS : ADMIN_AND_CITY_TASKS,
@@ -552,9 +552,9 @@ export function createProviderRegistry(
         kind: isLocalPhoton ? 'self_hosted' : 'hosted',
         deploymentScale: isLocalPhoton ? 'batch_capable' : 'small_sample_only',
         configVersion: '2.0.0',
-        extractionRuleVersion: '2.2.0',
+        extractionRuleVersion: '2.3.0',
         extractionRule:
-          'municipality=properties.city (or properties.name when osm_value=city|town|village); locality=municipality; street=properties.street; houseNumber=properties.housenumber',
+          'municipality=properties.city (or properties.name when osm_value=city|town|village); locality=municipality; street=properties.street (or properties.name when type=street); houseNumber=properties.housenumber',
         supportedTasks: FULL_GEOCODER_TASKS,
         algorithmNote:
           'OSM-derived search index returning nearest indexed feature; city features store name in properties.name.'
@@ -582,7 +582,7 @@ export function createProviderRegistry(
         kind: 'hosted',
         deploymentScale: 'small_sample_only',
         configVersion: '2.1.0',
-        extractionRuleVersion: '2.2.0',
+        extractionRuleVersion: '2.3.0',
         extractionRule:
           'municipality=city; locality=locality (distinct); admin1=principalSubdivision; admin2=administrative[adminLevel=6]; admin3=most-specific administrative[adminLevel=8]; echoed query coordinates excluded from displacement',
         supportedTasks: ADMIN_AND_CITY_TASKS,
@@ -703,7 +703,7 @@ export function createProviderRegistry(
         kind: 'hosted',
         deploymentScale: 'batch_capable',
         configVersion: '2.0.0',
-        extractionRuleVersion: '2.2.0',
+        extractionRuleVersion: '2.3.0',
         extractionRule:
           'municipality=properties.name; locality=properties.name; countryCode=properties.country.code; admin1=properties.region.name',
         supportedTasks: CITY_ONLY_TASKS,
@@ -746,7 +746,7 @@ export function createProviderRegistry(
         kind: 'hosted',
         deploymentScale: 'batch_capable',
         configVersion: '2.0.0',
-        extractionRuleVersion: '2.2.0',
+        extractionRuleVersion: '2.3.0',
         extractionRule:
           'results[0] only: municipality=locality|postal_town|administrative_area_level_3; locality=locality|postal_town|sublocality_level_1|sublocality|administrative_area_level_3; street=route; houseNumber=street_number; postalCode=postal_code',
         supportedTasks: FULL_GEOCODER_TASKS,
@@ -788,7 +788,7 @@ export function createProviderRegistry(
         kind: 'hosted',
         deploymentScale: 'batch_capable',
         configVersion: '2.0.0',
-        extractionRuleVersion: '2.2.0',
+        extractionRuleVersion: '2.3.0',
         extractionRule:
           'municipality=context.place.name|properties.name[feature_type=place]; locality=context.locality.name|municipality; street=context.street.name|context.address.street_name|properties.name[feature_type=street]; houseNumber=context.address.address_number',
         supportedTasks: FULL_GEOCODER_TASKS,
@@ -832,7 +832,7 @@ export function createProviderRegistry(
         kind: 'hosted',
         deploymentScale: 'batch_capable',
         configVersion: '2.0.0',
-        extractionRuleVersion: '2.2.0',
+        extractionRuleVersion: '2.3.0',
         extractionRule:
           'municipality=properties.city|town|village|municipality; locality=properties.city|town|village|suburb|district|municipality; street=properties.street; houseNumber=properties.housenumber',
         supportedTasks: FULL_GEOCODER_TASKS,

@@ -297,6 +297,13 @@ function parseV2ProviderRuns(
       const status: ResponseStatus = isResponseStatus(r.status)
         ? r.status
         : 'malformed'
+      const countryCode = asString(r.countryCode)?.toUpperCase() ?? null
+      const municipality = asString(r.municipality)
+      const locality = asString(r.locality)
+      const postalCode = asString(r.postalCode)
+      const street = asString(r.street)
+      const houseNumber = asString(r.houseNumber)
+      const formattedAddress = asString(r.formattedAddress)
       const adminRaw = isRecord(r.adminHierarchy) ? r.adminHierarchy : undefined
       const admin1 = adminRaw !== undefined ? asString(adminRaw.admin1) : null
       const admin2 = adminRaw !== undefined ? asString(adminRaw.admin2) : null
@@ -317,60 +324,76 @@ function parseV2ProviderRuns(
         coordRaw !== undefined ? asNumber(coordRaw.latitude) : undefined
       const retLon =
         coordRaw !== undefined ? asNumber(coordRaw.longitude) : undefined
+      const displacementM = asNumber(r.displacementM)
+      const distanceKm = asNumber(r.distanceKm)
+      const featureType = asString(r.featureType)
+      const providerFeatureId = asString(r.providerFeatureId)
+      const note = asString(r.note)
+      const error = asString(r.error)
+      const latencyMs = asNumber(r.latencyMs)
 
-      const response: NormalizedResponse = {
-        status,
-        countryCode: asString(r.countryCode)?.toUpperCase() ?? null,
-        municipality: asString(r.municipality),
-        locality: asString(r.locality),
-        ...(hasAdmin
-          ? {
-              adminHierarchy: {
-                ...(admin1 !== null ? { admin1 } : {}),
-                ...(admin2 !== null ? { admin2 } : {}),
-                ...(admin3 !== null ? { admin3 } : {}),
-                ...(admin4 !== null ? { admin4 } : {}),
-                ...(sublocality !== null ? { sublocality } : {})
-              }
-            }
-          : {}),
-        ...(asString(r.postalCode) !== null
-          ? { postalCode: asString(r.postalCode) }
-          : {}),
-        ...(asString(r.street) !== null ? { street: asString(r.street) } : {}),
-        ...(asString(r.houseNumber) !== null
-          ? { houseNumber: asString(r.houseNumber) }
-          : {}),
-        ...(asString(r.formattedAddress) !== null
-          ? { formattedAddress: asString(r.formattedAddress) }
-          : {}),
-        ...(retLat !== undefined && retLon !== undefined
-          ? { returnedCoordinate: { latitude: retLat, longitude: retLon } }
-          : {}),
-        ...(r.coordinatesEchoed === true ? { coordinatesEchoed: true } : {}),
-        ...(asNumber(r.displacementM) !== undefined
-          ? { displacementM: asNumber(r.displacementM) }
-          : {}),
-        ...(asNumber(r.distanceKm) !== undefined
-          ? { distanceKm: asNumber(r.distanceKm) }
-          : {}),
-        ...(asString(r.featureType) !== null
-          ? { featureType: asString(r.featureType) ?? undefined }
-          : {}),
-        ...(asString(r.providerFeatureId) !== null
-          ? { providerFeatureId: asString(r.providerFeatureId) ?? undefined }
-          : {}),
-        ...(asString(r.note) !== null
-          ? { note: asString(r.note) ?? undefined }
-          : {}),
-        ...(asString(r.error) !== null
-          ? { error: asString(r.error) ?? undefined }
-          : {}),
-        ...(asNumber(r.latencyMs) !== undefined
-          ? { latencyMs: asNumber(r.latencyMs) }
-          : {}),
-        ...(r.raw !== undefined ? { raw: r.raw } : {})
-      }
+      const hasContradictoryEmptyPayload =
+        status === 'empty' &&
+        (countryCode !== null ||
+          municipality !== null ||
+          locality !== null ||
+          hasAdmin ||
+          postalCode !== null ||
+          street !== null ||
+          houseNumber !== null ||
+          formattedAddress !== null ||
+          retLat !== undefined ||
+          retLon !== undefined ||
+          coordRaw !== undefined ||
+          displacementM !== undefined ||
+          distanceKm !== undefined ||
+          featureType !== null ||
+          providerFeatureId !== null)
+
+      const response: NormalizedResponse = hasContradictoryEmptyPayload
+        ? {
+            status: 'malformed',
+            countryCode: null,
+            municipality: null,
+            locality: null,
+            error:
+              'Archived record declared status "empty" alongside geographic, coordinate, or feature metadata',
+            ...(latencyMs !== undefined ? { latencyMs } : {}),
+            ...(r.raw !== undefined ? { raw: r.raw } : {})
+          }
+        : {
+            status,
+            countryCode,
+            municipality,
+            locality,
+            ...(hasAdmin
+              ? {
+                  adminHierarchy: {
+                    ...(admin1 !== null ? { admin1 } : {}),
+                    ...(admin2 !== null ? { admin2 } : {}),
+                    ...(admin3 !== null ? { admin3 } : {}),
+                    ...(admin4 !== null ? { admin4 } : {}),
+                    ...(sublocality !== null ? { sublocality } : {})
+                  }
+                }
+              : {}),
+            ...(postalCode !== null ? { postalCode } : {}),
+            ...(street !== null ? { street } : {}),
+            ...(houseNumber !== null ? { houseNumber } : {}),
+            ...(formattedAddress !== null ? { formattedAddress } : {}),
+            ...(retLat !== undefined && retLon !== undefined
+              ? { returnedCoordinate: { latitude: retLat, longitude: retLon } }
+              : {}),
+            ...(r.coordinatesEchoed === true ? { coordinatesEchoed: true } : {}),
+            ...(displacementM !== undefined ? { displacementM } : {}),
+            ...(distanceKm !== undefined ? { distanceKm } : {}),
+            ...(featureType !== null ? { featureType } : {}),
+            ...(providerFeatureId !== null ? { providerFeatureId } : {}),
+            ...(note !== null ? { note } : {}),
+            ...(error !== null ? { error } : {}),
+            ...(latencyMs !== undefined ? { latencyMs } : {}),
+            ...(r.raw !== undefined ? { raw: r.raw } : {})
+          }
       records.push({ caseId, response })
     }
 
@@ -598,7 +621,9 @@ export async function replayArchive(options: {
         const renormalized = normalizeRawByProviderId(
           run.provider.id,
           record.response.raw,
-          query
+          query,
+          undefined,
+          run.provider.kind
         )
         if (renormalized === null) return record
         return {

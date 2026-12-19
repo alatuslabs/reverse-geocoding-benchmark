@@ -2,7 +2,7 @@
   "schemaVersion": "2.0.0",
   "generatedAt": "2026-12-19T01:23:01.092Z",
   "scoringProfile": "authoritative",
-  "scoringSpecVersion": "2.2.0",
+  "scoringSpecVersion": "2.3.0",
   "evaluatedTasks": [
     "country",
     "municipality",
@@ -36,7 +36,7 @@
         "kind": "hosted",
         "deploymentScale": "small_sample_only",
         "configVersion": "2.0.0-zoom18",
-        "extractionRuleVersion": "2.2.0",
+        "extractionRuleVersion": "2.3.0",
         "extractionRule": "municipality=address.city|town|village|municipality|borough|city_district; locality=address.city|town|village|hamlet|suburb|municipality; street=address.road|pedestrian|footway; houseNumber=address.house_number",
         "supportedTasks": [
           "country",

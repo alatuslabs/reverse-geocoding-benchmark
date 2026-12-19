@@ -44,6 +44,7 @@ import {
 } from './suites.ts'
 import {
   type BenchmarkCase,
+  type ProviderCapabilities,
   type ProviderRunArchive,
   type RunArchive,
   SCORING_SPEC_VERSION
@@ -317,11 +318,12 @@ describe('historical suite integrity, replay fidelity, and sensitivity profile',
     expect(bdcMuni?.hierarchyMismatchCount).toBe(14)
     expect(bdcMuni?.medianDisplacementM).toBeNull()
 
+    const addressesPath = resolve(
+      REPO_ROOT,
+      'results/us-ma-cambridge-somerville-addresses-2026-12-19.json'
+    )
     const addresses = await replayArchive({
-      archivePath: resolve(
-        REPO_ROOT,
-        'results/us-ma-cambridge-somerville-addresses-2026-12-19.json'
-      ),
+      archivePath: addressesPath,
       repoRoot: REPO_ROOT,
       renormalizeRaw: true
     })
@@ -354,8 +356,28 @@ describe('historical suite integrity, replay fidelity, and sensitivity profile',
     expect(
       addresses.summaries.find(
         (s) => s.providerId === 'photon' && s.task === 'address_recovery'
-      )?.correct
-    ).toBe(0)
+      )
+    ).toMatchObject({
+      evaluated: 12,
+      correct: 0,
+      incorrect: 11,
+      abstention: 1
+    })
+
+    const storedAddresses = await replayArchive({
+      archivePath: addressesPath,
+      repoRoot: REPO_ROOT
+    })
+    expect(
+      storedAddresses.summaries.find(
+        (s) => s.providerId === 'photon' && s.task === 'address_recovery'
+      )
+    ).toMatchObject({
+      evaluated: 12,
+      correct: 0,
+      incorrect: 11,
+      abstention: 1
+    })
 
     const preservedNominatim0m = await replayArchive({
       archivePath: resolve(
@@ -429,6 +451,124 @@ describe('historical suite integrity, replay fidelity, and sensitivity profile',
         suiteRef: modifiedManifestPath
       })
     ).rejects.toThrow('Suite manifest SHA-256 mismatch')
+  })
+
+  test('renormalizes imported raw records and downgrades contradictory archived empty records during replay', async () => {
+    const suite = await resolveSuite('historical-2026-12', REPO_ROOT)
+    const dir = await mkdtemp(join(tmpdir(), 'rgb-replay-imported-'))
+    TEMP_DIRS.push(dir)
+
+    const baseArchive: Omit<RunArchive, 'providerRuns'> = {
+      schemaVersion: '2.0.0',
+      generatedAt: '2026-12-19T00:00:00.000Z',
+      scoringProfile: 'historical-2026-12',
+      scoringSpecVersion: SCORING_SPEC_VERSION,
+      evaluatedTasks: ['water_uninhabited'],
+      suite: {
+        id: suite.manifest.id,
+        version: suite.manifest.version,
+        collection: suite.manifest.collection,
+        geography: suite.manifest.geography,
+        manifestSha256: suite.manifestSha256,
+        casesSha256: suite.casesSha256,
+        referenceConfigSha256: suite.referenceConfigSha256,
+        caseCount: suite.cases.length,
+        tasks: suite.manifest.tasks
+      }
+    }
+
+    const importedProvider: ProviderCapabilities = {
+      id: 'imported',
+      label: 'Imported test run',
+      kind: 'imported',
+      deploymentScale: 'local',
+      configVersion: '2.0.0',
+      supportedTasks: ['water_uninhabited'],
+      algorithmNote: 'test'
+    }
+
+    const renormalizeArchive: RunArchive = {
+      ...baseArchive,
+      providerRuns: [
+        {
+          provider: importedProvider,
+          records: [
+            {
+              caseId: 'mid_atlantic',
+              response: {
+                status: 'empty',
+                countryCode: null,
+                municipality: null,
+                locality: null,
+                raw: {
+                  caseId: 'mid_atlantic',
+                  municipality: 'Boston',
+                  countryCode: 'US'
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+    const renormalizePath = join(dir, 'imported-renormalize.json')
+    await writeFile(renormalizePath, JSON.stringify(renormalizeArchive))
+
+    const renormalized = await replayArchive({
+      archivePath: renormalizePath,
+      repoRoot: REPO_ROOT,
+      renormalizeRaw: true
+    })
+    expect(
+      renormalized.summaries.find(
+        (s) => s.providerId === 'imported' && s.task === 'water_uninhabited'
+      )
+    ).toMatchObject({
+      evaluated: 1,
+      falsePositive: 1,
+      correct: 0,
+      malformed: 0
+    })
+
+    const contradictoryArchive: RunArchive = {
+      ...baseArchive,
+      providerRuns: [
+        {
+          provider: importedProvider,
+          records: [
+            {
+              caseId: 'mid_atlantic',
+              response: {
+                status: 'empty',
+                countryCode: null,
+                municipality: null,
+                locality: null,
+                returnedCoordinate: { latitude: 42.36, longitude: -71.06 },
+                featureType: 'city',
+                providerFeatureId: 'city_1'
+              }
+            }
+          ]
+        }
+      ]
+    }
+    const contradictoryPath = join(dir, 'contradictory-empty.json')
+    await writeFile(contradictoryPath, JSON.stringify(contradictoryArchive))
+
+    const storedContradictory = await replayArchive({
+      archivePath: contradictoryPath,
+      repoRoot: REPO_ROOT
+    })
+    expect(
+      storedContradictory.summaries.find(
+        (s) => s.providerId === 'imported' && s.task === 'water_uninhabited'
+      )
+    ).toMatchObject({
+      evaluated: 0,
+      malformed: 1,
+      correct: 0,
+      falsePositive: 0
+    })
   })
 
   test('rejects blank latitude or longitude cells in v2 and historical CSVs instead of coercing to zero', async () => {

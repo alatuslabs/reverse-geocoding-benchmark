@@ -10,7 +10,8 @@ import {
   normalizeMapboxResponse,
   normalizeOndeResponse,
   normalizeOsmResponse,
-  normalizePhotonResponse
+  normalizePhotonResponse,
+  normalizeRawByProviderId
 } from './normalize.ts'
 import {
   createProviderRegistry,
@@ -362,6 +363,84 @@ describe('open-water false-pass regressions', () => {
         .outcome
     ).toBe('false_positive')
   })
+
+  test('rejects contradictory imported status "empty" records carrying coordinates or feature metadata', () => {
+    const contradictoryPayloads: readonly Record<string, unknown>[] = [
+      {
+        caseId: 'mid_atlantic',
+        status: 'empty',
+        returnedLatitude: 42.36,
+        returnedLongitude: -71.06,
+        featureType: 'city',
+        providerFeatureId: 'city_42'
+      },
+      {
+        caseId: 'mid_atlantic',
+        status: 'empty',
+        returnedLatitude: 42.36
+      },
+      {
+        caseId: 'mid_atlantic',
+        status: 'empty',
+        featureType: 'city'
+      },
+      {
+        caseId: 'mid_atlantic',
+        status: 'empty',
+        providerFeatureId: 'city_42'
+      }
+    ]
+
+    for (const payload of contradictoryPayloads) {
+      const normalized = normalizeImportedRecord(payload)
+      expect(normalized.status).toBe('malformed')
+      expect(normalized.error).toBe(
+        'Imported record declared status "empty" while also returning geographic, coordinate, or feature metadata fields'
+      )
+      expect(
+        scoreCaseForTask(OPEN_WATER_CASE, normalized, 'water_uninhabited', true)
+          .outcome
+      ).toBe('malformed')
+    }
+  })
+
+  test('normalizeRawByProviderId dispatches imported provider IDs and custom providerKind "imported"', () => {
+    const rawImported = {
+      caseId: 'mid_atlantic',
+      municipality: 'Boston',
+      countryCode: 'US'
+    }
+
+    const byId = normalizeRawByProviderId('imported', rawImported)
+    expect(byId).not.toBeNull()
+    if (byId === null) {
+      throw new Error('Expected imported provider ID to normalize')
+    }
+    expect(byId.status).toBe('ok')
+    expect(byId.municipality).toBe('Boston')
+    expect(byId.countryCode).toBe('US')
+    expect(
+      scoreCaseForTask(OPEN_WATER_CASE, byId, 'water_uninhabited', true).outcome
+    ).toBe('false_positive')
+
+    const byKind = normalizeRawByProviderId(
+      'postgis-custom',
+      rawImported,
+      undefined,
+      undefined,
+      'imported'
+    )
+    expect(byKind).not.toBeNull()
+    if (byKind === null) {
+      throw new Error('Expected custom imported provider kind to normalize')
+    }
+    expect(byKind.status).toBe('ok')
+    expect(byKind.municipality).toBe('Boston')
+    expect(byKind.countryCode).toBe('US')
+    expect(
+      scoreCaseForTask(OPEN_WATER_CASE, byKind, 'water_uninhabited', true).outcome
+    ).toBe('false_positive')
+  })
 })
 
 describe('provider request construction and structured normalization', () => {
@@ -566,6 +645,57 @@ describe('provider request construction and structured normalization', () => {
     })
     expect(suburbLocality.municipality).toBe('Township')
     expect(suburbLocality.locality).toBe('Village')
+  })
+
+  test('Photon normalizer extracts properties.name as street only when properties.type is "street"', () => {
+    const streetFeature = normalizePhotonResponse({
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-71.0986, 42.3656] },
+          properties: {
+            osm_type: 'W',
+            osm_id: 507869712,
+            osm_key: 'highway',
+            osm_value: 'secondary',
+            type: 'street',
+            name: 'Columbia Street',
+            city: 'Cambridge',
+            postcode: '02139',
+            countrycode: 'US'
+          }
+        }
+      ]
+    })
+    expect(streetFeature.status).toBe('ok')
+    expect(streetFeature.street).toBe('Columbia Street')
+    expect(streetFeature.municipality).toBe('Cambridge')
+    expect(streetFeature.countryCode).toBe('US')
+
+    const parkFeature = normalizePhotonResponse({
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-71.1292, 42.3977] },
+          properties: {
+            osm_type: 'R',
+            osm_id: 12441578,
+            osm_key: 'leisure',
+            osm_value: 'park',
+            type: 'other',
+            name: 'Alewife Linear Park',
+            city: 'Cambridge',
+            countrycode: 'US'
+          }
+        }
+      ]
+    })
+    expect(parkFeature.status).toBe('ok')
+    expect(parkFeature.street).toBeUndefined()
+    expect(parkFeature.municipality).toBe('Cambridge')
+    expect(parkFeature.countryCode).toBe('US')
   })
 
   test('Mapbox v6 omits limit when types is unspecified and preserves structured hierarchy', async () => {

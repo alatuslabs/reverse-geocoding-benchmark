@@ -1,5 +1,5 @@
 export const SCHEMA_VERSION = '2.0.0'
-export const SCORING_SPEC_VERSION = '2.2.0'
+export const SCORING_SPEC_VERSION = '2.3.0'
 
 export const BENCHMARK_TASKS = [
   'country',
