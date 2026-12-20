@@ -1,0 +1,18 @@
+{
+  "id": "us-ma-metro-boston-transects",
+  "version": "1.0.0",
+  "title": "Boundary transects (us-ma)",
+  "description": "Paired points generated across shared administrative boundaries (nominal distances: 25, 100, 250m, recorded as measured boundary distances).",
+  "collection": "adversarial",
+  "geography": "us-ma",
+  "tasks": [
+    "country",
+    "municipality"
+  ],
+  "defaultScoringProfile": "authoritative",
+  "casesFile": "cases.csv",
+  "casesFormat": "v2-csv",
+  "referenceSources": [
+    "MassGIS Census 2020 Towns (arcgisserver.digital.mass.gov/AGOL/Census2020_Towns/FeatureServer/2)"
+  ]
+}

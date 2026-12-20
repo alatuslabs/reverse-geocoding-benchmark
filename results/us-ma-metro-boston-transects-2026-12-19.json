@@ -1,0 +1,4585 @@
+{
+  "schemaVersion": "2.0.0",
+  "generatedAt": "2026-12-19T01:57:28.186Z",
+  "scoringProfile": "authoritative",
+  "scoringSpecVersion": "2.3.0",
+  "evaluatedTasks": [
+    "country",
+    "municipality"
+  ],
+  "suite": {
+    "id": "us-ma-metro-boston-transects",
+    "version": "1.0.0",
+    "collection": "adversarial",
+    "geography": "us-ma",
+    "manifestSha256": "1800b58606cb631edccc477bc9a717f1e319b2b63955557becad6ef238ae8837",
+    "casesSha256": "9e0438db23f15791ebe62b51d3190f93578ae1143cb21c3717fef1dd367d37a2",
+    "referenceConfigSha256": "30a05ee4aaab2893f405375537343cd533c80ebcdf9b832290887c68a1fdfaef",
+    "caseCount": 22,
+    "tasks": [
+      "country",
+      "municipality"
+    ]
+  },
+  "providerRuns": [
+    {
+      "provider": {
+        "id": "local-polygons",
+        "label": "Local GeoJSON Polygon Containment",
+        "kind": "offline",
+        "deploymentScale": "local",
+        "configVersion": "2.0.0",
+        "supportedTasks": [
+          "country",
+          "municipality",
+          "locality",
+          "water_uninhabited"
+        ],
+        "algorithmNote": "Exact point-in-polygon containment against user-supplied GeoJSON boundaries."
+      },
+      "records": [
+        {
+          "caseId": "boston__cambridge_1_boston_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "BOSTON",
+            "locality": "BOSTON",
+            "featureType": "polygon",
+            "providerFeatureId": "35"
+          }
+        },
+        {
+          "caseId": "boston__cambridge_1_cambridge_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "CAMBRIDGE",
+            "locality": "CAMBRIDGE",
+            "featureType": "polygon",
+            "providerFeatureId": "49"
+          }
+        },
+        {
+          "caseId": "boston__cambridge_1_boston_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "BOSTON",
+            "locality": "BOSTON",
+            "featureType": "polygon",
+            "providerFeatureId": "35"
+          }
+        },
+        {
+          "caseId": "boston__cambridge_1_cambridge_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "CAMBRIDGE",
+            "locality": "CAMBRIDGE",
+            "featureType": "polygon",
+            "providerFeatureId": "49"
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_boston_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "BOSTON",
+            "locality": "BOSTON",
+            "featureType": "polygon",
+            "providerFeatureId": "35"
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_brookline_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "BROOKLINE",
+            "locality": "BROOKLINE",
+            "featureType": "polygon",
+            "providerFeatureId": "46"
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_boston_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "BOSTON",
+            "locality": "BOSTON",
+            "featureType": "polygon",
+            "providerFeatureId": "35"
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_brookline_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "BROOKLINE",
+            "locality": "BROOKLINE",
+            "featureType": "polygon",
+            "providerFeatureId": "46"
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_boston_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "BOSTON",
+            "locality": "BOSTON",
+            "featureType": "polygon",
+            "providerFeatureId": "35"
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_brookline_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "BROOKLINE",
+            "locality": "BROOKLINE",
+            "featureType": "polygon",
+            "providerFeatureId": "46"
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_cambridge_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "CAMBRIDGE",
+            "locality": "CAMBRIDGE",
+            "featureType": "polygon",
+            "providerFeatureId": "49"
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_somerville_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "SOMERVILLE",
+            "locality": "SOMERVILLE",
+            "featureType": "polygon",
+            "providerFeatureId": "274"
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_cambridge_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "CAMBRIDGE",
+            "locality": "CAMBRIDGE",
+            "featureType": "polygon",
+            "providerFeatureId": "49"
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_somerville_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "SOMERVILLE",
+            "locality": "SOMERVILLE",
+            "featureType": "polygon",
+            "providerFeatureId": "274"
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_cambridge_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "CAMBRIDGE",
+            "locality": "CAMBRIDGE",
+            "featureType": "polygon",
+            "providerFeatureId": "49"
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_somerville_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "SOMERVILLE",
+            "locality": "SOMERVILLE",
+            "featureType": "polygon",
+            "providerFeatureId": "274"
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_boston_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "BOSTON",
+            "locality": "BOSTON",
+            "featureType": "polygon",
+            "providerFeatureId": "35"
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_brookline_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "BROOKLINE",
+            "locality": "BROOKLINE",
+            "featureType": "polygon",
+            "providerFeatureId": "46"
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_boston_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "BOSTON",
+            "locality": "BOSTON",
+            "featureType": "polygon",
+            "providerFeatureId": "35"
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_brookline_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "BROOKLINE",
+            "locality": "BROOKLINE",
+            "featureType": "polygon",
+            "providerFeatureId": "46"
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_boston_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "BOSTON",
+            "locality": "BOSTON",
+            "featureType": "polygon",
+            "providerFeatureId": "35"
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_brookline_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "BROOKLINE",
+            "locality": "BROOKLINE",
+            "featureType": "polygon",
+            "providerFeatureId": "46"
+          }
+        }
+      ]
+    },
+    {
+      "provider": {
+        "id": "photon",
+        "label": "Photon (public)",
+        "kind": "hosted",
+        "deploymentScale": "small_sample_only",
+        "configVersion": "2.0.0",
+        "extractionRuleVersion": "2.3.0",
+        "extractionRule": "municipality=properties.city (or properties.name when osm_value=city|town|village); locality=municipality; street=properties.street (or properties.name when type=street); houseNumber=properties.housenumber",
+        "supportedTasks": [
+          "country",
+          "admin_hierarchy",
+          "municipality",
+          "locality",
+          "postal_code",
+          "street",
+          "address",
+          "address_recovery",
+          "water_uninhabited"
+        ],
+        "algorithmNote": "OSM-derived search index returning nearest indexed feature; city features store name in properties.name."
+      },
+      "records": [
+        {
+          "caseId": "boston__cambridge_1_boston_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Boston",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Suffolk",
+              "sublocality": "Allston"
+            },
+            "postalCode": "02215",
+            "street": "Soldiers Field Road",
+            "returnedCoordinate": {
+              "latitude": 42.3525922,
+              "longitude": -71.114333
+            },
+            "displacementM": 77,
+            "featureType": "motorway",
+            "providerFeatureId": "osm:W807640155",
+            "note": "osm_value: motorway",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 807640155,
+                    "osm_key": "highway",
+                    "osm_value": "motorway",
+                    "type": "street",
+                    "name": "Soldiers Field Road",
+                    "district": "Allston",
+                    "city": "Boston",
+                    "county": "Suffolk",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02215",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1167992,
+                      42.3539452,
+                      -71.1116128,
+                      42.3519806
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.114333,
+                      42.3525922
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 223
+          }
+        },
+        {
+          "caseId": "boston__cambridge_1_cambridge_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Boston",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Suffolk",
+              "sublocality": "Allston"
+            },
+            "postalCode": "02215",
+            "street": "Soldiers Field Road",
+            "returnedCoordinate": {
+              "latitude": 42.3525922,
+              "longitude": -71.114333
+            },
+            "displacementM": 124,
+            "featureType": "motorway",
+            "providerFeatureId": "osm:W807640155",
+            "note": "osm_value: motorway",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 807640155,
+                    "osm_key": "highway",
+                    "osm_value": "motorway",
+                    "type": "street",
+                    "name": "Soldiers Field Road",
+                    "district": "Allston",
+                    "city": "Boston",
+                    "county": "Suffolk",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02215",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1167992,
+                      42.3539452,
+                      -71.1116128,
+                      42.3519806
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.114333,
+                      42.3525922
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 707
+          }
+        },
+        {
+          "caseId": "boston__cambridge_1_boston_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Boston",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Suffolk",
+              "sublocality": "Allston"
+            },
+            "postalCode": "02215",
+            "street": "Soldiers Field Road",
+            "returnedCoordinate": {
+              "latitude": 42.3525922,
+              "longitude": -71.114333
+            },
+            "displacementM": 32,
+            "featureType": "motorway",
+            "providerFeatureId": "osm:W807640155",
+            "note": "osm_value: motorway",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 807640155,
+                    "osm_key": "highway",
+                    "osm_value": "motorway",
+                    "type": "street",
+                    "name": "Soldiers Field Road",
+                    "district": "Allston",
+                    "city": "Boston",
+                    "county": "Suffolk",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02215",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1167992,
+                      42.3539452,
+                      -71.1116128,
+                      42.3519806
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.114333,
+                      42.3525922
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 750
+          }
+        },
+        {
+          "caseId": "boston__cambridge_1_cambridge_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "Cambridgeport"
+            },
+            "postalCode": "02215",
+            "street": "Dr. Paul Dudley White Path",
+            "returnedCoordinate": {
+              "latitude": 42.3543486,
+              "longitude": -71.1123392
+            },
+            "displacementM": 58,
+            "featureType": "parking",
+            "providerFeatureId": "osm:W262778300",
+            "note": "osm_value: parking",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 262778300,
+                    "osm_key": "amenity",
+                    "osm_value": "parking",
+                    "type": "house",
+                    "name": "Magazine Beach Parking",
+                    "street": "Dr. Paul Dudley White Path",
+                    "district": "Cambridgeport",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02215",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.112695,
+                      42.3547168,
+                      -71.1120636,
+                      42.3539706
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1123392,
+                      42.3543486
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 748
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_boston_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Boston",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Suffolk",
+              "sublocality": "Allston"
+            },
+            "postalCode": "02134",
+            "street": "Harvard Avenue",
+            "houseNumber": "235",
+            "returnedCoordinate": {
+              "latitude": 42.3489362,
+              "longitude": -71.1300767
+            },
+            "displacementM": 3,
+            "featureType": "apartments",
+            "providerFeatureId": "osm:W1049834761",
+            "note": "osm_value: apartments",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 1049834761,
+                    "osm_key": "building",
+                    "osm_value": "apartments",
+                    "type": "house",
+                    "housenumber": "235",
+                    "street": "Harvard Avenue",
+                    "locality": "Allston Village",
+                    "district": "Allston",
+                    "city": "Boston",
+                    "county": "Suffolk",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02134",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1301771,
+                      42.3490074,
+                      -71.1299778,
+                      42.3488602
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1300767,
+                      42.3489362
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 750
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_brookline_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Brookline",
+            "locality": "Brookline",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Norfolk",
+              "sublocality": "North Brookline"
+            },
+            "postalCode": "02446",
+            "street": "Harvard Street",
+            "houseNumber": "526",
+            "returnedCoordinate": {
+              "latitude": 42.3486718,
+              "longitude": -71.1298814
+            },
+            "displacementM": 14,
+            "featureType": "apartments",
+            "providerFeatureId": "osm:W1049834758",
+            "note": "osm_value: apartments",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 1049834758,
+                    "osm_key": "building",
+                    "osm_value": "apartments",
+                    "type": "house",
+                    "housenumber": "526",
+                    "street": "Harvard Street",
+                    "locality": "JFK Crossing",
+                    "district": "North Brookline",
+                    "city": "Brookline",
+                    "county": "Norfolk",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02446",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1299843,
+                      42.3487551,
+                      -71.1297781,
+                      42.3485848
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1298814,
+                      42.3486718
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 816
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_boston_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Boston",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Suffolk",
+              "sublocality": "Allston"
+            },
+            "postalCode": "02134",
+            "street": "Harvard Avenue",
+            "houseNumber": "215A",
+            "returnedCoordinate": {
+              "latitude": 42.3495049,
+              "longitude": -71.1305784
+            },
+            "displacementM": 3,
+            "featureType": "estate_agent",
+            "providerFeatureId": "osm:N9647708031",
+            "note": "osm_value: estate_agent",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "N",
+                    "osm_id": 9647708031,
+                    "osm_key": "office",
+                    "osm_value": "estate_agent",
+                    "type": "house",
+                    "housenumber": "215A",
+                    "name": "Live Realty Boston",
+                    "street": "Harvard Avenue",
+                    "locality": "Allston Village",
+                    "district": "Allston",
+                    "city": "Boston",
+                    "county": "Suffolk",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02134",
+                    "countrycode": "US"
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1305784,
+                      42.3495049
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 678
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_brookline_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Brookline",
+            "locality": "Brookline",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Norfolk",
+              "sublocality": "North Brookline"
+            },
+            "postalCode": "02446",
+            "street": "Harvard Street",
+            "returnedCoordinate": {
+              "latitude": 42.3480898,
+              "longitude": -71.1292602
+            },
+            "displacementM": 9,
+            "featureType": "primary",
+            "providerFeatureId": "osm:W1287188176",
+            "note": "osm_value: primary",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 1287188176,
+                    "osm_key": "highway",
+                    "osm_value": "primary",
+                    "type": "street",
+                    "name": "Harvard Street",
+                    "locality": "JFK Crossing",
+                    "district": "North Brookline",
+                    "city": "Brookline",
+                    "county": "Norfolk",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02446",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.129743,
+                      42.348847,
+                      -71.12878,
+                      42.34733
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1292602,
+                      42.3480898
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 752
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_boston_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Boston",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Suffolk",
+              "sublocality": "Allston"
+            },
+            "postalCode": "02134",
+            "street": "Commonwealth Avenue",
+            "houseNumber": "1223",
+            "returnedCoordinate": {
+              "latitude": 42.3506856,
+              "longitude": -71.131355
+            },
+            "displacementM": 22,
+            "featureType": "fast_food",
+            "providerFeatureId": "osm:N4727366616",
+            "note": "osm_value: fast_food",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "N",
+                    "osm_id": 4727366616,
+                    "osm_key": "amenity",
+                    "osm_value": "fast_food",
+                    "type": "house",
+                    "housenumber": "1223",
+                    "name": "Five Guys",
+                    "street": "Commonwealth Avenue",
+                    "locality": "Packard's Corner",
+                    "district": "Allston",
+                    "city": "Boston",
+                    "county": "Suffolk",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02134",
+                    "countrycode": "US"
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.131355,
+                      42.3506856
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 843
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_brookline_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Brookline",
+            "locality": "Brookline",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Norfolk",
+              "sublocality": "North Brookline"
+            },
+            "postalCode": "02446",
+            "street": "Harvard Street",
+            "returnedCoordinate": {
+              "latitude": 42.3468265,
+              "longitude": -71.1284575
+            },
+            "displacementM": 17,
+            "featureType": "primary",
+            "providerFeatureId": "osm:W325845811",
+            "note": "osm_value: primary",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 325845811,
+                    "osm_key": "highway",
+                    "osm_value": "primary",
+                    "type": "street",
+                    "name": "Harvard Street",
+                    "locality": "JFK Crossing",
+                    "district": "North Brookline",
+                    "city": "Brookline",
+                    "county": "Norfolk",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02446",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.12878,
+                      42.34733,
+                      -71.12811,
+                      42.34634
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1284575,
+                      42.3468265
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 694
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_cambridge_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "Wellington-Harrington"
+            },
+            "postalCode": "02143",
+            "street": "Elm Street",
+            "houseNumber": "321",
+            "returnedCoordinate": {
+              "latitude": 42.3740032,
+              "longitude": -71.0952959
+            },
+            "displacementM": 15,
+            "featureType": "yes",
+            "providerFeatureId": "osm:W212293129",
+            "note": "osm_value: yes",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 212293129,
+                    "osm_key": "building",
+                    "osm_value": "yes",
+                    "type": "house",
+                    "housenumber": "321",
+                    "street": "Elm Street",
+                    "locality": "Inman Square",
+                    "district": "Wellington-Harrington",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02143",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.0953824,
+                      42.3740465,
+                      -71.0952342,
+                      42.3739558
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.0952959,
+                      42.3740032
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 707
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_somerville_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Somerville",
+            "locality": "Somerville",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex"
+            },
+            "postalCode": "02143",
+            "street": "Norfolk Street",
+            "houseNumber": "424",
+            "returnedCoordinate": {
+              "latitude": 42.3745082,
+              "longitude": -71.095142
+            },
+            "displacementM": 4,
+            "featureType": "yes",
+            "providerFeatureId": "osm:W29939918",
+            "note": "osm_value: yes",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29939918,
+                    "osm_key": "building",
+                    "osm_value": "yes",
+                    "type": "house",
+                    "housenumber": "424",
+                    "street": "Norfolk Street",
+                    "city": "Somerville",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02143",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.0951986,
+                      42.3745523,
+                      -71.0950854,
+                      42.3744641
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.095142,
+                      42.3745082
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 762
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_cambridge_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "Wellington-Harrington"
+            },
+            "postalCode": "02143",
+            "street": "Elm Street",
+            "houseNumber": "297",
+            "returnedCoordinate": {
+              "latitude": 42.3734429,
+              "longitude": -71.0953481
+            },
+            "displacementM": 12,
+            "featureType": "yes",
+            "providerFeatureId": "osm:W29538065",
+            "note": "osm_value: yes",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29538065,
+                    "osm_key": "building",
+                    "osm_value": "yes",
+                    "type": "house",
+                    "housenumber": "297",
+                    "street": "Elm Street",
+                    "locality": "Inman Square",
+                    "district": "Wellington-Harrington",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02143",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.0954908,
+                      42.3735204,
+                      -71.0952054,
+                      42.3733656
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.0953481,
+                      42.3734429
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 735
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_somerville_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Somerville",
+            "locality": "Somerville",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "Union Square"
+            },
+            "postalCode": "02143",
+            "street": "Webster Avenue",
+            "returnedCoordinate": {
+              "latitude": 42.3752234,
+              "longitude": -71.0951229
+            },
+            "displacementM": 5,
+            "featureType": "bus_stop",
+            "providerFeatureId": "osm:N1399801451",
+            "note": "osm_value: bus_stop",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "N",
+                    "osm_id": 1399801451,
+                    "osm_key": "highway",
+                    "osm_value": "bus_stop",
+                    "type": "house",
+                    "name": "Webster Ave @ Norfolk St",
+                    "street": "Webster Avenue",
+                    "locality": "Union Square",
+                    "city": "Somerville",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02143",
+                    "countrycode": "US"
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.0951229,
+                      42.3752234
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 763
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_cambridge_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "Wellington-Harrington"
+            },
+            "postalCode": "02139",
+            "street": "Columbia Street",
+            "houseNumber": "373",
+            "returnedCoordinate": {
+              "latitude": 42.3720618,
+              "longitude": -71.0951884
+            },
+            "displacementM": 10,
+            "featureType": "apartments",
+            "providerFeatureId": "osm:W29520939",
+            "note": "osm_value: apartments",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29520939,
+                    "osm_key": "building",
+                    "osm_value": "apartments",
+                    "type": "house",
+                    "housenumber": "373",
+                    "street": "Columbia Street",
+                    "locality": "Inman Square",
+                    "district": "Wellington-Harrington",
+                    "city": "Cambridge",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02139",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.0953263,
+                      42.3721377,
+                      -71.0950597,
+                      42.3719703
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.0951884,
+                      42.3720618
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 772
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_somerville_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Somerville",
+            "locality": "Somerville",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex",
+              "sublocality": "Union Square"
+            },
+            "postalCode": "02143",
+            "street": "Webster Avenue",
+            "returnedCoordinate": {
+              "latitude": 42.3763221,
+              "longitude": -71.0953046
+            },
+            "displacementM": 39,
+            "featureType": "bus_stop",
+            "providerFeatureId": "osm:N10253584189",
+            "note": "osm_value: bus_stop",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "N",
+                    "osm_id": 10253584189,
+                    "osm_key": "highway",
+                    "osm_value": "bus_stop",
+                    "type": "house",
+                    "name": "Webster Ave @ Prospect St",
+                    "street": "Webster Avenue",
+                    "locality": "Union Square",
+                    "city": "Somerville",
+                    "county": "Middlesex",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02143",
+                    "countrycode": "US"
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.0953046,
+                      42.3763221
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 715
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_boston_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Boston",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Suffolk",
+              "sublocality": "West Roxbury"
+            },
+            "postalCode": "02245",
+            "street": "Hackensack Road",
+            "houseNumber": "54",
+            "returnedCoordinate": {
+              "latitude": 42.3007492,
+              "longitude": -71.1415106
+            },
+            "displacementM": 17,
+            "featureType": "yes",
+            "providerFeatureId": "osm:W29932368",
+            "note": "osm_value: yes",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29932368,
+                    "osm_key": "building",
+                    "osm_value": "yes",
+                    "type": "house",
+                    "housenumber": "54",
+                    "street": "Hackensack Road",
+                    "district": "West Roxbury",
+                    "city": "Boston",
+                    "county": "Suffolk",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02245",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1415813,
+                      42.3008269,
+                      -71.1414279,
+                      42.3006902
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1415106,
+                      42.3007492
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 744
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_brookline_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Boston",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Suffolk",
+              "sublocality": "West Roxbury"
+            },
+            "postalCode": "02245",
+            "street": "Hackensack Road",
+            "houseNumber": "49",
+            "returnedCoordinate": {
+              "latitude": 42.3009426,
+              "longitude": -71.1418983
+            },
+            "displacementM": 22,
+            "featureType": "yes",
+            "providerFeatureId": "osm:W29904948",
+            "note": "osm_value: yes",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29904948,
+                    "osm_key": "building",
+                    "osm_value": "yes",
+                    "type": "house",
+                    "housenumber": "49",
+                    "street": "Hackensack Road",
+                    "district": "West Roxbury",
+                    "city": "Boston",
+                    "county": "Suffolk",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02245",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1419646,
+                      42.3010014,
+                      -71.141832,
+                      42.3008838
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1418983,
+                      42.3009426
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 811
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_boston_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Boston",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Suffolk",
+              "sublocality": "West Roxbury"
+            },
+            "postalCode": "02245",
+            "street": "Hackensack Court",
+            "houseNumber": "6",
+            "returnedCoordinate": {
+              "latitude": 42.2998604,
+              "longitude": -71.1412205
+            },
+            "displacementM": 42,
+            "featureType": "yes",
+            "providerFeatureId": "osm:W29637091",
+            "note": "osm_value: yes",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29637091,
+                    "osm_key": "building",
+                    "osm_value": "yes",
+                    "type": "house",
+                    "housenumber": "6",
+                    "street": "Hackensack Court",
+                    "district": "West Roxbury",
+                    "city": "Boston",
+                    "county": "Suffolk",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02245",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1413785,
+                      42.2999508,
+                      -71.1411208,
+                      42.2997689
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1412205,
+                      42.2998604
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 701
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_brookline_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Brookline",
+            "locality": "Brookline",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Norfolk",
+              "sublocality": "South Brookline"
+            },
+            "postalCode": "02245",
+            "street": "Sherrin Road",
+            "houseNumber": "6",
+            "returnedCoordinate": {
+              "latitude": 42.3016757,
+              "longitude": -71.1428438
+            },
+            "displacementM": 19,
+            "featureType": "yes",
+            "providerFeatureId": "osm:W29680034",
+            "note": "osm_value: yes",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 29680034,
+                    "osm_key": "building",
+                    "osm_value": "yes",
+                    "type": "house",
+                    "housenumber": "6",
+                    "street": "Sherrin Road",
+                    "district": "South Brookline",
+                    "city": "Brookline",
+                    "county": "Norfolk",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02245",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1429361,
+                      42.3017287,
+                      -71.1427143,
+                      42.3016149
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.1428438,
+                      42.3016757
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 789
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_boston_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Boston",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Suffolk",
+              "sublocality": "West Roxbury"
+            },
+            "postalCode": "02245",
+            "street": "West Loop Trail",
+            "returnedCoordinate": {
+              "latitude": 42.2994329,
+              "longitude": -71.139928
+            },
+            "displacementM": 22,
+            "featureType": "footway",
+            "providerFeatureId": "osm:W671687236",
+            "note": "osm_value: footway",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 671687236,
+                    "osm_key": "highway",
+                    "osm_value": "footway",
+                    "type": "street",
+                    "name": "West Loop Trail",
+                    "district": "West Roxbury",
+                    "city": "Boston",
+                    "county": "Suffolk",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02245",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.1413436,
+                      42.2996625,
+                      -71.1390976,
+                      42.2968623
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.139928,
+                      42.2994329
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 772
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_brookline_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Brookline",
+            "locality": "Brookline",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Norfolk",
+              "sublocality": "South Brookline"
+            },
+            "postalCode": "02245",
+            "street": "Mount Walley Avenue",
+            "returnedCoordinate": {
+              "latitude": 42.3027622,
+              "longitude": -71.144389
+            },
+            "displacementM": 42,
+            "featureType": "service",
+            "providerFeatureId": "osm:W1245973197",
+            "note": "osm_value: service",
+            "raw": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {
+                    "osm_type": "W",
+                    "osm_id": 1245973197,
+                    "osm_key": "highway",
+                    "osm_value": "service",
+                    "type": "street",
+                    "name": "Mount Walley Avenue",
+                    "district": "South Brookline",
+                    "city": "Brookline",
+                    "county": "Norfolk",
+                    "state": "Massachusetts",
+                    "country": "United States",
+                    "postcode": "02245",
+                    "countrycode": "US",
+                    "extent": [
+                      -71.144429,
+                      42.3029183,
+                      -71.144349,
+                      42.302606
+                    ]
+                  },
+                  "geometry": {
+                    "type": "Point",
+                    "coordinates": [
+                      -71.144389,
+                      42.3027622
+                    ]
+                  }
+                }
+              ]
+            },
+            "latencyMs": 774
+          }
+        }
+      ]
+    },
+    {
+      "provider": {
+        "id": "bigdatacloud",
+        "label": "BigDataCloud (free client endpoint)",
+        "kind": "hosted",
+        "deploymentScale": "small_sample_only",
+        "configVersion": "2.1.0",
+        "extractionRuleVersion": "2.3.0",
+        "extractionRule": "municipality=city; locality=locality (distinct); admin1=principalSubdivision; admin2=administrative[adminLevel=6]; admin3=most-specific administrative[adminLevel=8]; echoed query coordinates excluded from displacement",
+        "supportedTasks": [
+          "country",
+          "admin_hierarchy",
+          "municipality",
+          "locality",
+          "postal_code",
+          "water_uninhabited"
+        ],
+        "algorithmNote": "Client-side administrative locality lookup intended for current device location; top-level city field often reports metro city while locality and localityInfo.administrative hold finer municipalities."
+      },
+      "records": [
+        {
+          "caseId": "boston__cambridge_1_boston_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "admin3": "Cambridge"
+            },
+            "postalCode": "02139",
+            "coordinatesEchoed": true,
+            "note": "locality: Cambridge",
+            "raw": {
+              "latitude": 42.3530201,
+              "lookupSource": "coordinates",
+              "longitude": -71.113597,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Cambridge",
+              "postcode": "02139",
+              "plusCode": "87JC9V3P+6H",
+              "fips": {
+                "state": "25",
+                "county": "017",
+                "countySubdivision": "11000",
+                "place": "11000"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Middlesex County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 8,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54073",
+                    "geonameId": 4943909
+                  },
+                  {
+                    "name": "Cambridge",
+                    "description": "city in Middlesex County, Massachusetts, United States of America",
+                    "order": 11,
+                    "adminLevel": 8,
+                    "wikidataId": "Q49111",
+                    "geonameId": 4931972
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-017-11000",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "25-11000",
+                    "description": "FIPS code",
+                    "order": 10
+                  },
+                  {
+                    "name": "02139",
+                    "description": "postal code",
+                    "order": 12
+                  }
+                ]
+              }
+            },
+            "latencyMs": 715
+          }
+        },
+        {
+          "caseId": "boston__cambridge_1_cambridge_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "admin3": "Cambridge"
+            },
+            "postalCode": "02139",
+            "coordinatesEchoed": true,
+            "note": "locality: Cambridge",
+            "raw": {
+              "latitude": 42.3534182,
+              "lookupSource": "coordinates",
+              "longitude": -71.1133142,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Cambridge",
+              "postcode": "02139",
+              "plusCode": "87JC9V3P+9M",
+              "fips": {
+                "state": "25",
+                "county": "017",
+                "countySubdivision": "11000",
+                "place": "11000"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Middlesex County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 8,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54073",
+                    "geonameId": 4943909
+                  },
+                  {
+                    "name": "Cambridge",
+                    "description": "city in Middlesex County, Massachusetts, United States of America",
+                    "order": 11,
+                    "adminLevel": 8,
+                    "wikidataId": "Q49111",
+                    "geonameId": 4931972
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-017-11000",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "25-11000",
+                    "description": "FIPS code",
+                    "order": 10
+                  },
+                  {
+                    "name": "02139",
+                    "description": "postal code",
+                    "order": 12
+                  }
+                ]
+              }
+            },
+            "latencyMs": 193
+          }
+        },
+        {
+          "caseId": "boston__cambridge_1_boston_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Allston",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Suffolk County",
+              "admin3": "Boston"
+            },
+            "postalCode": "02215",
+            "coordinatesEchoed": true,
+            "note": "locality: Allston",
+            "raw": {
+              "latitude": 42.3524229,
+              "lookupSource": "coordinates",
+              "longitude": -71.1140213,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Allston",
+              "postcode": "02215",
+              "plusCode": "87JC9V2P+X9",
+              "fips": {
+                "state": "25",
+                "county": "025",
+                "countySubdivision": "07000",
+                "place": "07000"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Suffolk County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 10,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54072",
+                    "geonameId": 4952349
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-025-07000",
+                    "description": "FIPS code",
+                    "order": 8
+                  },
+                  {
+                    "name": "25-07000",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "02215",
+                    "description": "postal code",
+                    "order": 11
+                  },
+                  {
+                    "name": "Allston",
+                    "description": "neighborhood of Boston, Massachusetts, United States",
+                    "order": 12,
+                    "wikidataId": "Q572788",
+                    "geonameId": 4928934
+                  }
+                ]
+              }
+            },
+            "latencyMs": 112
+          }
+        },
+        {
+          "caseId": "boston__cambridge_1_cambridge_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "admin3": "Cambridge"
+            },
+            "postalCode": "02139",
+            "coordinatesEchoed": true,
+            "note": "locality: Cambridge",
+            "raw": {
+              "latitude": 42.3540154,
+              "lookupSource": "coordinates",
+              "longitude": -71.1128899,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Cambridge",
+              "postcode": "02139",
+              "plusCode": "87JC9V3P+JR",
+              "fips": {
+                "state": "25",
+                "county": "017",
+                "countySubdivision": "11000",
+                "place": "11000"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Middlesex County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 8,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54073",
+                    "geonameId": 4943909
+                  },
+                  {
+                    "name": "Cambridge",
+                    "description": "city in Middlesex County, Massachusetts, United States of America",
+                    "order": 11,
+                    "adminLevel": 8,
+                    "wikidataId": "Q49111",
+                    "geonameId": 4931972
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-017-11000",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "25-11000",
+                    "description": "FIPS code",
+                    "order": 10
+                  },
+                  {
+                    "name": "02139",
+                    "description": "postal code",
+                    "order": 12
+                  }
+                ]
+              }
+            },
+            "latencyMs": 111
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_boston_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Allston",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Suffolk County",
+              "admin3": "Boston"
+            },
+            "postalCode": "02134",
+            "coordinatesEchoed": true,
+            "note": "locality: Allston",
+            "raw": {
+              "latitude": 42.3489515,
+              "lookupSource": "coordinates",
+              "longitude": -71.1301092,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Allston",
+              "postcode": "02134",
+              "plusCode": "87JC8VX9+HX",
+              "fips": {
+                "state": "25",
+                "county": "025",
+                "countySubdivision": "07000",
+                "place": "07000"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Suffolk County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 10,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54072",
+                    "geonameId": 4952349
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-025-07000",
+                    "description": "FIPS code",
+                    "order": 8
+                  },
+                  {
+                    "name": "25-07000",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "02134",
+                    "description": "postal code",
+                    "order": 11
+                  },
+                  {
+                    "name": "Allston",
+                    "description": "neighborhood of Boston, Massachusetts, United States",
+                    "order": 12,
+                    "wikidataId": "Q572788",
+                    "geonameId": 4928934
+                  }
+                ]
+              }
+            },
+            "latencyMs": 114
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_brookline_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Brookline",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Norfolk County",
+              "admin3": "Brookline"
+            },
+            "postalCode": "02446",
+            "coordinatesEchoed": true,
+            "note": "locality: Brookline",
+            "raw": {
+              "latitude": 42.3485758,
+              "lookupSource": "coordinates",
+              "longitude": -71.129775,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Brookline",
+              "postcode": "02446",
+              "plusCode": "87JC8VXC+C3",
+              "fips": {
+                "state": "25",
+                "county": "021",
+                "countySubdivision": "09175",
+                "place": "09210"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Norfolk County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 8,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54079",
+                    "geonameId": 4945455
+                  },
+                  {
+                    "name": "Brookline",
+                    "description": "town in Norfolk County, Massachusetts, United States",
+                    "order": 11,
+                    "adminLevel": 8,
+                    "wikidataId": "Q49142",
+                    "geonameId": 4931482
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-09210",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "25-021-09175",
+                    "description": "FIPS code",
+                    "order": 10
+                  },
+                  {
+                    "name": "02446",
+                    "description": "postal code",
+                    "order": 12
+                  }
+                ]
+              }
+            },
+            "latencyMs": 112
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_boston_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Allston",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Suffolk County",
+              "admin3": "Boston"
+            },
+            "postalCode": "02134",
+            "coordinatesEchoed": true,
+            "note": "locality: Allston",
+            "raw": {
+              "latitude": 42.3495151,
+              "lookupSource": "coordinates",
+              "longitude": -71.1306106,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Allston",
+              "postcode": "02134",
+              "plusCode": "87JC8VX9+RQ",
+              "fips": {
+                "state": "25",
+                "county": "025",
+                "countySubdivision": "07000",
+                "place": "07000"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Suffolk County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 10,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54072",
+                    "geonameId": 4952349
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-025-07000",
+                    "description": "FIPS code",
+                    "order": 8
+                  },
+                  {
+                    "name": "25-07000",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "02134",
+                    "description": "postal code",
+                    "order": 11
+                  },
+                  {
+                    "name": "Allston",
+                    "description": "neighborhood of Boston, Massachusetts, United States",
+                    "order": 12,
+                    "wikidataId": "Q572788",
+                    "geonameId": 4928934
+                  }
+                ]
+              }
+            },
+            "latencyMs": 114
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_brookline_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Brookline",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Norfolk County",
+              "admin3": "Brookline"
+            },
+            "postalCode": "02446",
+            "coordinatesEchoed": true,
+            "note": "locality: Brookline",
+            "raw": {
+              "latitude": 42.3480122,
+              "lookupSource": "coordinates",
+              "longitude": -71.1292736,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Brookline",
+              "postcode": "02446",
+              "plusCode": "87JC8VXC+67",
+              "fips": {
+                "state": "25",
+                "county": "021",
+                "countySubdivision": "09175",
+                "place": "09210"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Norfolk County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 8,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54079",
+                    "geonameId": 4945455
+                  },
+                  {
+                    "name": "Brookline",
+                    "description": "town in Norfolk County, Massachusetts, United States",
+                    "order": 11,
+                    "adminLevel": 8,
+                    "wikidataId": "Q49142",
+                    "geonameId": 4931482
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-09210",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "25-021-09175",
+                    "description": "FIPS code",
+                    "order": 10
+                  },
+                  {
+                    "name": "02446",
+                    "description": "postal code",
+                    "order": 12
+                  }
+                ]
+              }
+            },
+            "latencyMs": 111
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_boston_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Allston",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Suffolk County",
+              "admin3": "Boston"
+            },
+            "postalCode": "02134",
+            "coordinatesEchoed": true,
+            "note": "locality: Allston",
+            "raw": {
+              "latitude": 42.3506423,
+              "lookupSource": "coordinates",
+              "longitude": -71.1316135,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Allston",
+              "postcode": "02134",
+              "plusCode": "87JC9V29+79",
+              "fips": {
+                "state": "25",
+                "county": "025",
+                "countySubdivision": "07000",
+                "place": "07000"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Suffolk County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 10,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54072",
+                    "geonameId": 4952349
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-025-07000",
+                    "description": "FIPS code",
+                    "order": 8
+                  },
+                  {
+                    "name": "25-07000",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "02134",
+                    "description": "postal code",
+                    "order": 11
+                  },
+                  {
+                    "name": "Allston",
+                    "description": "neighborhood of Boston, Massachusetts, United States",
+                    "order": 12,
+                    "wikidataId": "Q572788",
+                    "geonameId": 4928934
+                  }
+                ]
+              }
+            },
+            "latencyMs": 111
+          }
+        },
+        {
+          "caseId": "boston__brookline_1_brookline_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Brookline",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Norfolk County",
+              "admin3": "Brookline"
+            },
+            "postalCode": "02446",
+            "coordinatesEchoed": true,
+            "note": "locality: Brookline",
+            "raw": {
+              "latitude": 42.3468851,
+              "lookupSource": "coordinates",
+              "longitude": -71.1282709,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Brookline",
+              "postcode": "02446",
+              "plusCode": "87JC8VWC+QM",
+              "fips": {
+                "state": "25",
+                "county": "021",
+                "countySubdivision": "09175",
+                "place": "09210"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Norfolk County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 8,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54079",
+                    "geonameId": 4945455
+                  },
+                  {
+                    "name": "Brookline",
+                    "description": "town in Norfolk County, Massachusetts, United States",
+                    "order": 11,
+                    "adminLevel": 8,
+                    "wikidataId": "Q49142",
+                    "geonameId": 4931482
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-021-09175",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "25-09210",
+                    "description": "FIPS code",
+                    "order": 10
+                  },
+                  {
+                    "name": "02446",
+                    "description": "postal code",
+                    "order": 12
+                  }
+                ]
+              }
+            },
+            "latencyMs": 110
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_cambridge_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "admin3": "Cambridge"
+            },
+            "postalCode": "02139",
+            "coordinatesEchoed": true,
+            "note": "locality: Cambridge",
+            "raw": {
+              "latitude": 42.3740927,
+              "lookupSource": "coordinates",
+              "longitude": -71.0951527,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Cambridge",
+              "postcode": "02139",
+              "plusCode": "87JC9WF3+JW",
+              "fips": {
+                "state": "25",
+                "county": "017",
+                "countySubdivision": "11000",
+                "place": "11000"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Middlesex County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 8,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54073",
+                    "geonameId": 4943909
+                  },
+                  {
+                    "name": "Cambridge",
+                    "description": "city in Middlesex County, Massachusetts, United States of America",
+                    "order": 11,
+                    "adminLevel": 8,
+                    "wikidataId": "Q49111",
+                    "geonameId": 4931972
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-11000",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "25-017-11000",
+                    "description": "FIPS code",
+                    "order": 10
+                  },
+                  {
+                    "name": "02139",
+                    "description": "postal code",
+                    "order": 12
+                  }
+                ]
+              }
+            },
+            "latencyMs": 221
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_somerville_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Somerville",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "admin3": "Somerville"
+            },
+            "postalCode": "02143",
+            "coordinatesEchoed": true,
+            "note": "locality: Somerville",
+            "raw": {
+              "latitude": 42.3745416,
+              "lookupSource": "coordinates",
+              "longitude": -71.0951175,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Somerville",
+              "postcode": "02143",
+              "plusCode": "87JC9WF3+RX",
+              "fips": {
+                "state": "25",
+                "county": "017",
+                "countySubdivision": "62535",
+                "place": "62535"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Middlesex County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 8,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54073",
+                    "geonameId": 4943909
+                  },
+                  {
+                    "name": "Somerville",
+                    "description": "city in Middlesex County, Massachusetts, United States",
+                    "order": 11,
+                    "adminLevel": 8,
+                    "wikidataId": "Q49199",
+                    "geonameId": 4951257
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-017-62535",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "25-62535",
+                    "description": "FIPS code",
+                    "order": 10
+                  },
+                  {
+                    "name": "02143",
+                    "description": "postal code",
+                    "order": 12
+                  }
+                ]
+              }
+            },
+            "latencyMs": 113
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_cambridge_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "admin3": "Cambridge"
+            },
+            "postalCode": "02139",
+            "coordinatesEchoed": true,
+            "note": "locality: Cambridge",
+            "raw": {
+              "latitude": 42.3734194,
+              "lookupSource": "coordinates",
+              "longitude": -71.0952055,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Cambridge",
+              "postcode": "02139",
+              "plusCode": "87JC9WF3+9W",
+              "fips": {
+                "state": "25",
+                "county": "017",
+                "countySubdivision": "11000",
+                "place": "11000"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Middlesex County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 8,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54073",
+                    "geonameId": 4943909
+                  },
+                  {
+                    "name": "Cambridge",
+                    "description": "city in Middlesex County, Massachusetts, United States of America",
+                    "order": 11,
+                    "adminLevel": 8,
+                    "wikidataId": "Q49111",
+                    "geonameId": 4931972
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-11000",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "25-017-11000",
+                    "description": "FIPS code",
+                    "order": 10
+                  },
+                  {
+                    "name": "02139",
+                    "description": "postal code",
+                    "order": 12
+                  }
+                ]
+              }
+            },
+            "latencyMs": 204
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_somerville_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Somerville",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "admin3": "Somerville"
+            },
+            "postalCode": "02143",
+            "coordinatesEchoed": true,
+            "note": "locality: Somerville",
+            "raw": {
+              "latitude": 42.375215,
+              "lookupSource": "coordinates",
+              "longitude": -71.0950647,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Somerville",
+              "postcode": "02143",
+              "plusCode": "87JC9WG3+3X",
+              "fips": {
+                "state": "25",
+                "county": "017",
+                "countySubdivision": "62535",
+                "place": "62535"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Middlesex County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 8,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54073",
+                    "geonameId": 4943909
+                  },
+                  {
+                    "name": "Somerville",
+                    "description": "city in Middlesex County, Massachusetts, United States",
+                    "order": 11,
+                    "adminLevel": 8,
+                    "wikidataId": "Q49199",
+                    "geonameId": 4951257
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-017-62535",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "25-62535",
+                    "description": "FIPS code",
+                    "order": 10
+                  },
+                  {
+                    "name": "02143",
+                    "description": "postal code",
+                    "order": 12
+                  }
+                ]
+              }
+            },
+            "latencyMs": 157
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_cambridge_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "admin3": "Cambridge"
+            },
+            "postalCode": "02141",
+            "coordinatesEchoed": true,
+            "note": "locality: Cambridge",
+            "raw": {
+              "latitude": 42.3720726,
+              "lookupSource": "coordinates",
+              "longitude": -71.0953111,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Cambridge",
+              "postcode": "02141",
+              "plusCode": "87JC9WC3+RV",
+              "fips": {
+                "state": "25",
+                "county": "017",
+                "countySubdivision": "11000",
+                "place": "11000"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Middlesex County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 8,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54073",
+                    "geonameId": 4943909
+                  },
+                  {
+                    "name": "Cambridge",
+                    "description": "city in Middlesex County, Massachusetts, United States of America",
+                    "order": 11,
+                    "adminLevel": 8,
+                    "wikidataId": "Q49111",
+                    "geonameId": 4931972
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-11000",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "25-017-11000",
+                    "description": "FIPS code",
+                    "order": 10
+                  },
+                  {
+                    "name": "02141",
+                    "description": "postal code",
+                    "order": 12
+                  }
+                ]
+              }
+            },
+            "latencyMs": 115
+          }
+        },
+        {
+          "caseId": "cambridge__somerville_1_somerville_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Somerville",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "admin3": "Somerville"
+            },
+            "postalCode": "02143",
+            "coordinatesEchoed": true,
+            "note": "locality: Somerville",
+            "raw": {
+              "latitude": 42.3765617,
+              "lookupSource": "coordinates",
+              "longitude": -71.0949591,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Somerville",
+              "postcode": "02143",
+              "plusCode": "87JC9WG4+J2",
+              "fips": {
+                "state": "25",
+                "county": "017",
+                "countySubdivision": "62535",
+                "place": "62535"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Middlesex County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 8,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54073",
+                    "geonameId": 4943909
+                  },
+                  {
+                    "name": "Somerville",
+                    "description": "city in Middlesex County, Massachusetts, United States",
+                    "order": 11,
+                    "adminLevel": 8,
+                    "wikidataId": "Q49199",
+                    "geonameId": 4951257
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-017-62535",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "25-62535",
+                    "description": "FIPS code",
+                    "order": 10
+                  },
+                  {
+                    "name": "02143",
+                    "description": "postal code",
+                    "order": 12
+                  }
+                ]
+              }
+            },
+            "latencyMs": 111
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_boston_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Brookline",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Norfolk County",
+              "admin3": "Brookline"
+            },
+            "postalCode": "02467",
+            "coordinatesEchoed": true,
+            "note": "locality: Brookline",
+            "raw": {
+              "latitude": 42.300707,
+              "lookupSource": "coordinates",
+              "longitude": -71.1417096,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Brookline",
+              "postcode": "02467",
+              "plusCode": "87JC8V25+78",
+              "fips": {
+                "state": "25",
+                "county": "021",
+                "countySubdivision": "09175",
+                "place": "09210"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Norfolk County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 8,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54079",
+                    "geonameId": 4945455
+                  },
+                  {
+                    "name": "Brookline",
+                    "description": "town in Norfolk County, Massachusetts, United States",
+                    "order": 12,
+                    "adminLevel": 8,
+                    "wikidataId": "Q49142",
+                    "geonameId": 4931482
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-021-09175",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "25-09210",
+                    "description": "FIPS code",
+                    "order": 10
+                  },
+                  {
+                    "name": "02467",
+                    "description": "postal code",
+                    "order": 11
+                  }
+                ]
+              }
+            },
+            "latencyMs": 129
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_brookline_25m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Brookline",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Norfolk County",
+              "admin3": "Brookline"
+            },
+            "postalCode": "02467",
+            "coordinatesEchoed": true,
+            "note": "locality: Brookline",
+            "raw": {
+              "latitude": 42.3010293,
+              "lookupSource": "coordinates",
+              "longitude": -71.1421336,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Brookline",
+              "postcode": "02467",
+              "plusCode": "87JC8V25+C4",
+              "fips": {
+                "state": "25",
+                "county": "021",
+                "countySubdivision": "09175",
+                "place": "09210"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Norfolk County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 8,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54079",
+                    "geonameId": 4945455
+                  },
+                  {
+                    "name": "Brookline",
+                    "description": "town in Norfolk County, Massachusetts, United States",
+                    "order": 12,
+                    "adminLevel": 8,
+                    "wikidataId": "Q49142",
+                    "geonameId": 4931482
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-021-09175",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "25-09210",
+                    "description": "FIPS code",
+                    "order": 10
+                  },
+                  {
+                    "name": "02467",
+                    "description": "postal code",
+                    "order": 11
+                  }
+                ]
+              }
+            },
+            "latencyMs": 117
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_boston_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "West Roxbury",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Suffolk County",
+              "admin3": "Boston"
+            },
+            "postalCode": "02467",
+            "coordinatesEchoed": true,
+            "note": "locality: West Roxbury",
+            "raw": {
+              "latitude": 42.3002236,
+              "lookupSource": "coordinates",
+              "longitude": -71.1410737,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "West Roxbury",
+              "postcode": "02467",
+              "plusCode": "87JC8V25+3H",
+              "fips": {
+                "state": "25",
+                "county": "025",
+                "countySubdivision": "07000",
+                "place": "07000"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Suffolk County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 10,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54072",
+                    "geonameId": 4952349
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-025-07000",
+                    "description": "FIPS code",
+                    "order": 8
+                  },
+                  {
+                    "name": "25-07000",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "02467",
+                    "description": "postal code",
+                    "order": 11
+                  },
+                  {
+                    "name": "West Roxbury",
+                    "description": "neighborhood in Boston",
+                    "order": 12,
+                    "wikidataId": "Q2516663",
+                    "geonameId": 4955128
+                  }
+                ]
+              }
+            },
+            "latencyMs": 118
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_brookline_100m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Brookline",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Norfolk County",
+              "admin3": "Brookline"
+            },
+            "postalCode": "02467",
+            "coordinatesEchoed": true,
+            "note": "locality: Brookline",
+            "raw": {
+              "latitude": 42.3015127,
+              "lookupSource": "coordinates",
+              "longitude": -71.1427696,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Brookline",
+              "postcode": "02467",
+              "plusCode": "87JC8V24+JV",
+              "fips": {
+                "state": "25",
+                "county": "021",
+                "countySubdivision": "09175",
+                "place": "09210"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Norfolk County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 8,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54079",
+                    "geonameId": 4945455
+                  },
+                  {
+                    "name": "Brookline",
+                    "description": "town in Norfolk County, Massachusetts, United States",
+                    "order": 12,
+                    "adminLevel": 8,
+                    "wikidataId": "Q49142",
+                    "geonameId": 4931482
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-021-09175",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "25-09210",
+                    "description": "FIPS code",
+                    "order": 10
+                  },
+                  {
+                    "name": "02467",
+                    "description": "postal code",
+                    "order": 11
+                  }
+                ]
+              }
+            },
+            "latencyMs": 111
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_boston_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "West Roxbury",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Suffolk County",
+              "admin3": "Boston"
+            },
+            "postalCode": "02467",
+            "coordinatesEchoed": true,
+            "note": "locality: West Roxbury",
+            "raw": {
+              "latitude": 42.2992567,
+              "lookupSource": "coordinates",
+              "longitude": -71.1398018,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "West Roxbury",
+              "postcode": "02467",
+              "plusCode": "87JC7VX6+P3",
+              "fips": {
+                "state": "25",
+                "county": "025",
+                "countySubdivision": "07000",
+                "place": "07000"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Suffolk County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 10,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54072",
+                    "geonameId": 4952349
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-025-07000",
+                    "description": "FIPS code",
+                    "order": 8
+                  },
+                  {
+                    "name": "25-07000",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "02467",
+                    "description": "postal code",
+                    "order": 11
+                  },
+                  {
+                    "name": "West Roxbury",
+                    "description": "neighborhood in Boston",
+                    "order": 12,
+                    "wikidataId": "Q2516663",
+                    "geonameId": 4955128
+                  }
+                ]
+              }
+            },
+            "latencyMs": 202
+          }
+        },
+        {
+          "caseId": "boston__brookline_2_brookline_250m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Boston",
+            "locality": "Brookline",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Norfolk County",
+              "admin3": "Brookline"
+            },
+            "postalCode": "02467",
+            "coordinatesEchoed": true,
+            "note": "locality: Brookline",
+            "raw": {
+              "latitude": 42.3024796,
+              "lookupSource": "coordinates",
+              "longitude": -71.1440415,
+              "localityLanguageRequested": "en",
+              "continent": "North America",
+              "continentCode": "NA",
+              "countryName": "United States of America",
+              "countryCode": "US",
+              "principalSubdivision": "Massachusetts",
+              "principalSubdivisionCode": "US-MA",
+              "city": "Boston",
+              "locality": "Brookline",
+              "postcode": "02467",
+              "plusCode": "87JC8V24+X9",
+              "fips": {
+                "state": "25",
+                "county": "021",
+                "countySubdivision": "09175",
+                "place": "09210"
+              },
+              "localityInfo": {
+                "administrative": [
+                  {
+                    "name": "United States of America",
+                    "description": "country in North America",
+                    "isoName": "United States of America",
+                    "order": 2,
+                    "adminLevel": 2,
+                    "isoCode": "US",
+                    "wikidataId": "Q30",
+                    "geonameId": 6252001
+                  },
+                  {
+                    "name": "Massachusetts",
+                    "description": "state of the United States of America",
+                    "isoName": "Massachusetts",
+                    "order": 6,
+                    "adminLevel": 4,
+                    "isoCode": "US-MA",
+                    "wikidataId": "Q771",
+                    "geonameId": 6254926
+                  },
+                  {
+                    "name": "Boston",
+                    "description": "capital city of the U.S. state of Massachusetts and seat of Suffolk County",
+                    "order": 7,
+                    "adminLevel": 8,
+                    "wikidataId": "Q100",
+                    "geonameId": 4930956
+                  },
+                  {
+                    "name": "Norfolk County",
+                    "description": "county in Massachusetts, United States",
+                    "order": 8,
+                    "adminLevel": 6,
+                    "wikidataId": "Q54079",
+                    "geonameId": 4945455
+                  },
+                  {
+                    "name": "Brookline",
+                    "description": "town in Norfolk County, Massachusetts, United States",
+                    "order": 12,
+                    "adminLevel": 8,
+                    "wikidataId": "Q49142",
+                    "geonameId": 4931482
+                  }
+                ],
+                "informative": [
+                  {
+                    "name": "North America",
+                    "description": "continent in the Americas",
+                    "isoName": "North America",
+                    "order": 1,
+                    "isoCode": "NA",
+                    "wikidataId": "Q49",
+                    "geonameId": 6255149
+                  },
+                  {
+                    "name": "contiguous United States",
+                    "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+                    "order": 3,
+                    "wikidataId": "Q578170"
+                  },
+                  {
+                    "name": "America/New_York",
+                    "description": "time zone",
+                    "order": 4
+                  },
+                  {
+                    "name": "New England",
+                    "description": "region of the northeasternmost United States",
+                    "order": 5,
+                    "wikidataId": "Q18389",
+                    "geonameId": 11919979
+                  },
+                  {
+                    "name": "25-09210",
+                    "description": "FIPS code",
+                    "order": 9
+                  },
+                  {
+                    "name": "25-021-09175",
+                    "description": "FIPS code",
+                    "order": 10
+                  },
+                  {
+                    "name": "02467",
+                    "description": "postal code",
+                    "order": 11
+                  }
+                ]
+              }
+            },
+            "latencyMs": 160
+          }
+        }
+      ]
+    }
+  ]
+}

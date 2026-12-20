@@ -1,0 +1,131 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -71.08183866769302,
+          42.36823359450357
+        ]
+      },
+      "properties": {
+        "MASTER_ADDRESS_ID": 3616534,
+        "FULL_NUMBER_STANDARDIZED": "228",
+        "STREET_NAME": "HURLEY STREET",
+        "GEOGRAPHIC_TOWN": "CAMBRIDGE",
+        "COMMUNITY_NAME": "CAMBRIDGE",
+        "POSTCODE": "02141",
+        "COUNTY": "MIDDLESEX",
+        "STATE": "MA",
+        "POINT_TYPE": "BC"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -71.09408792374796,
+          42.36907674194163
+        ]
+      },
+      "properties": {
+        "MASTER_ADDRESS_ID": 3626467,
+        "FULL_NUMBER_STANDARDIZED": "83",
+        "STREET_NAME": "PLYMOUTH STREET",
+        "GEOGRAPHIC_TOWN": "CAMBRIDGE",
+        "COMMUNITY_NAME": "CAMBRIDGE",
+        "POSTCODE": "02141",
+        "COUNTY": "MIDDLESEX",
+        "STATE": "MA",
+        "POINT_TYPE": "BC"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -71.09092691560846,
+          42.37997627471708
+        ]
+      },
+      "properties": {
+        "MASTER_ADDRESS_ID": 4491805,
+        "FULL_NUMBER_STANDARDIZED": "181",
+        "STREET_NAME": "WASHINGTON STREET",
+        "GEOGRAPHIC_TOWN": "SOMERVILLE",
+        "COMMUNITY_NAME": "SOMERVILLE",
+        "POSTCODE": "02143",
+        "COUNTY": "MIDDLESEX",
+        "STATE": "MA",
+        "POINT_TYPE": "BEP"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -71.11380772598532,
+          42.37212843656903
+        ]
+      },
+      "properties": {
+        "MASTER_ADDRESS_ID": 3620324,
+        "FULL_NUMBER_STANDARDIZED": "391",
+        "STREET_NAME": "HARVARD STREET",
+        "GEOGRAPHIC_TOWN": "CAMBRIDGE",
+        "COMMUNITY_NAME": "CAMBRIDGE",
+        "POSTCODE": "02138",
+        "COUNTY": "MIDDLESEX",
+        "STATE": "MA",
+        "POINT_TYPE": "BEP"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -71.08667961763462,
+          42.36478058502953
+        ]
+      },
+      "properties": {
+        "MASTER_ADDRESS_ID": 3611349,
+        "FULL_NUMBER_STANDARDIZED": "97A",
+        "STREET_NAME": "BROADWAY",
+        "GEOGRAPHIC_TOWN": "CAMBRIDGE",
+        "COMMUNITY_NAME": "CAMBRIDGE",
+        "POSTCODE": "02142",
+        "COUNTY": "MIDDLESEX",
+        "STATE": "MA",
+        "POINT_TYPE": "PC"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -71.1298629653961,
+          42.390349795447314
+        ]
+      },
+      "properties": {
+        "MASTER_ADDRESS_ID": 3624862,
+        "FULL_NUMBER_STANDARDIZED": "106",
+        "STREET_NAME": "MIDDLESEX STREET",
+        "GEOGRAPHIC_TOWN": "CAMBRIDGE",
+        "COMMUNITY_NAME": "CAMBRIDGE",
+        "POSTCODE": "02140",
+        "COUNTY": "MIDDLESEX",
+        "STATE": "MA",
+        "POINT_TYPE": "PC"
+      }
+    }
+  ]
+}

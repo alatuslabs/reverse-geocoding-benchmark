@@ -1,0 +1,769 @@
+{
+  "schemaVersion": "2.0.0",
+  "generatedAt": "2026-12-19T01:23:01.092Z",
+  "scoringProfile": "authoritative",
+  "scoringSpecVersion": "2.3.0",
+  "evaluatedTasks": [
+    "country",
+    "municipality",
+    "postal_code",
+    "street",
+    "address"
+  ],
+  "suite": {
+    "id": "us-ma-cambridge-somerville-addresses",
+    "version": "1.0.0",
+    "collection": "adversarial",
+    "geography": "us-ma-cambridge-somerville",
+    "manifestSha256": "952ef0e84e1d4afb78324e9836129887654d85853be3b15b7422889ec1edffea",
+    "casesSha256": "d81edece743098721392d090724210c4eced1c5f5a0782461036e216dc78ca20",
+    "referenceConfigSha256": "166e8a9c18ef6f9119d127fa7c6cdc86d1fa7197ee9e6ea0b298a48fe3c6418f",
+    "caseCount": 24,
+    "tasks": [
+      "country",
+      "municipality",
+      "postal_code",
+      "street",
+      "address",
+      "address_recovery"
+    ]
+  },
+  "providerRuns": [
+    {
+      "provider": {
+        "id": "nominatim-address",
+        "label": "OSM Nominatim (public, zoom=18, 2026-12-19T01:23:01Z 0m capture)",
+        "kind": "hosted",
+        "deploymentScale": "small_sample_only",
+        "configVersion": "2.0.0-zoom18",
+        "extractionRuleVersion": "2.3.0",
+        "extractionRule": "municipality=address.city|town|village|municipality|borough|city_district; locality=address.city|town|village|hamlet|suburb|municipality; street=address.road|pedestrian|footway; houseNumber=address.house_number",
+        "supportedTasks": [
+          "country",
+          "admin_hierarchy",
+          "municipality",
+          "locality",
+          "postal_code",
+          "street",
+          "address",
+          "water_uninhabited"
+        ],
+        "algorithmNote": "Closest suitable OSM object at building resolution (zoom=18). Preserved 12 authoritative 0m responses captured at 2026-12-19T01:23:01.092Z (commit 10a42d8); 25m recovery points omitted because grouping changed displaced coordinates."
+      },
+      "datasetMeta": {
+        "capturedAt": "2026-12-19T01:23:01.092Z",
+        "sourceCommit": "10a42d8",
+        "evaluatedCaseCount": 12
+      },
+      "records": [
+        {
+          "caseId": "3210062_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Somerville",
+            "locality": "Somerville",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "Prospect Hill"
+            },
+            "postalCode": "02143",
+            "street": "Washington Street",
+            "houseNumber": "181",
+            "formattedAddress": "Union Square Apartments, 181, Washington Street, Prospect Hill, Somerville, Middlesex County, Massachusetts, 02143, United States",
+            "returnedCoordinate": {
+              "latitude": 42.3800886,
+              "longitude": -71.0910467
+            },
+            "displacementM": 16,
+            "featureType": "building",
+            "providerFeatureId": "osm:way/1182624924",
+            "note": "name: Union Square Apartments",
+            "raw": {
+              "place_id": 364239946,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 1182624924,
+              "lat": "42.3800886",
+              "lon": "-71.0910467",
+              "category": "building",
+              "type": "apartments",
+              "place_rank": 30,
+              "importance": 0.00006054245822838205,
+              "addresstype": "building",
+              "name": "Union Square Apartments",
+              "display_name": "Union Square Apartments, 181, Washington Street, Prospect Hill, Somerville, Middlesex County, Massachusetts, 02143, United States",
+              "address": {
+                "building": "Union Square Apartments",
+                "house_number": "181",
+                "road": "Washington Street",
+                "neighbourhood": "Prospect Hill",
+                "city": "Somerville",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02143",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3798164",
+                "42.3803288",
+                "-71.0913356",
+                "-71.0908401"
+              ]
+            },
+            "latencyMs": 1295
+          }
+        },
+        {
+          "caseId": "3620324_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "Mid-Cambridge"
+            },
+            "postalCode": "02318",
+            "street": "Prescott Street",
+            "houseNumber": "2",
+            "formattedAddress": "Hurlbut Hall, 2, Prescott Street, Mid-Cambridge, Cambridge, Middlesex County, Massachusetts, 02318, United States",
+            "returnedCoordinate": {
+              "latitude": 42.3721394,
+              "longitude": -71.113952
+            },
+            "displacementM": 12,
+            "featureType": "building",
+            "providerFeatureId": "osm:way/29530807",
+            "note": "name: Hurlbut Hall",
+            "raw": {
+              "place_id": 361121938,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 29530807,
+              "lat": "42.3721394",
+              "lon": "-71.1139520",
+              "category": "building",
+              "type": "dormitory",
+              "place_rank": 30,
+              "importance": 0.00007142824444948528,
+              "addresstype": "building",
+              "name": "Hurlbut Hall",
+              "display_name": "Hurlbut Hall, 2, Prescott Street, Mid-Cambridge, Cambridge, Middlesex County, Massachusetts, 02318, United States",
+              "address": {
+                "building": "Hurlbut Hall",
+                "house_number": "2",
+                "road": "Prescott Street",
+                "suburb": "Mid-Cambridge",
+                "city": "Cambridge",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02318",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3720227",
+                "42.3722732",
+                "-71.1141336",
+                "-71.1137399"
+              ]
+            },
+            "latencyMs": 639
+          }
+        },
+        {
+          "caseId": "3619138_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "Neighborhood Nine"
+            },
+            "postalCode": "02140",
+            "street": "Vincent Street",
+            "houseNumber": "23;25",
+            "formattedAddress": "23;25, Vincent Street, Avon Hill, Neighborhood Nine, Cambridge, Middlesex County, Massachusetts, 02140, United States",
+            "returnedCoordinate": {
+              "latitude": 42.3877933,
+              "longitude": -71.1257345
+            },
+            "displacementM": 0,
+            "featureType": "building",
+            "providerFeatureId": "osm:way/29577544",
+            "raw": {
+              "place_id": 362370080,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 29577544,
+              "lat": "42.3877933",
+              "lon": "-71.1257345",
+              "category": "building",
+              "type": "yes",
+              "place_rank": 30,
+              "importance": 0.00007142824444948528,
+              "addresstype": "building",
+              "name": "",
+              "display_name": "23;25, Vincent Street, Avon Hill, Neighborhood Nine, Cambridge, Middlesex County, Massachusetts, 02140, United States",
+              "address": {
+                "house_number": "23;25",
+                "road": "Vincent Street",
+                "neighbourhood": "Avon Hill",
+                "suburb": "Neighborhood Nine",
+                "city": "Cambridge",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02140",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3877121",
+                "42.3878745",
+                "-71.1258449",
+                "-71.1256240"
+              ]
+            },
+            "latencyMs": 237
+          }
+        },
+        {
+          "caseId": "3624989_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "Neighborhood Nine"
+            },
+            "postalCode": "02138",
+            "street": "New Street",
+            "formattedAddress": "New Street, Fresh Pond Mall, Neighborhood Nine, Cambridge, Middlesex County, Massachusetts, 02138, United States",
+            "returnedCoordinate": {
+              "latitude": 42.3876088,
+              "longitude": -71.1405807
+            },
+            "displacementM": 5,
+            "featureType": "amenity",
+            "providerFeatureId": "osm:way/1033555526",
+            "raw": {
+              "place_id": 361650690,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 1033555526,
+              "lat": "42.3876088",
+              "lon": "-71.1405807",
+              "category": "amenity",
+              "type": "parking",
+              "place_rank": 30,
+              "importance": 0.00007142824444948528,
+              "addresstype": "amenity",
+              "name": "",
+              "display_name": "New Street, Fresh Pond Mall, Neighborhood Nine, Cambridge, Middlesex County, Massachusetts, 02138, United States",
+              "address": {
+                "road": "New Street",
+                "retail": "Fresh Pond Mall",
+                "suburb": "Neighborhood Nine",
+                "city": "Cambridge",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02138",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3874694",
+                "42.3878478",
+                "-71.1408724",
+                "-71.1402506"
+              ]
+            },
+            "latencyMs": 138
+          }
+        },
+        {
+          "caseId": "3616534_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "East Cambridge"
+            },
+            "postalCode": "02141",
+            "street": "Hurley Street",
+            "houseNumber": "228",
+            "formattedAddress": "228, Hurley Street, East Cambridge, Cambridge, Middlesex County, Massachusetts, 02141, United States",
+            "returnedCoordinate": {
+              "latitude": 42.368232,
+              "longitude": -71.0818206
+            },
+            "displacementM": 1,
+            "featureType": "building",
+            "providerFeatureId": "osm:way/29940357",
+            "raw": {
+              "place_id": 363003578,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 29940357,
+              "lat": "42.3682320",
+              "lon": "-71.0818206",
+              "category": "building",
+              "type": "house",
+              "place_rank": 30,
+              "importance": 0.00007142824444948528,
+              "addresstype": "building",
+              "name": "",
+              "display_name": "228, Hurley Street, East Cambridge, Cambridge, Middlesex County, Massachusetts, 02141, United States",
+              "address": {
+                "house_number": "228",
+                "road": "Hurley Street",
+                "suburb": "East Cambridge",
+                "city": "Cambridge",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02141",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3681795",
+                "42.3682634",
+                "-71.0818732",
+                "-71.0817742"
+              ]
+            },
+            "latencyMs": 197
+          }
+        },
+        {
+          "caseId": "3627289_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "The Port"
+            },
+            "postalCode": "02139",
+            "street": "Columbia Street",
+            "formattedAddress": "Columbia Street, Harlow Square, The Port, Cambridge, Middlesex County, Massachusetts, 02139, United States",
+            "returnedCoordinate": {
+              "latitude": 42.3655989,
+              "longitude": -71.0988495
+            },
+            "displacementM": 4,
+            "featureType": "amenity",
+            "providerFeatureId": "osm:way/1240145489",
+            "raw": {
+              "place_id": 358374263,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 1240145489,
+              "lat": "42.3655989",
+              "lon": "-71.0988495",
+              "category": "amenity",
+              "type": "parking",
+              "place_rank": 30,
+              "importance": 0.00007142824444948528,
+              "addresstype": "amenity",
+              "name": "",
+              "display_name": "Columbia Street, Harlow Square, The Port, Cambridge, Middlesex County, Massachusetts, 02139, United States",
+              "address": {
+                "road": "Columbia Street",
+                "neighbourhood": "Harlow Square",
+                "suburb": "The Port",
+                "city": "Cambridge",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02139",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3654697",
+                "42.3657281",
+                "-71.0989952",
+                "-71.0987038"
+              ]
+            },
+            "latencyMs": 742
+          }
+        },
+        {
+          "caseId": "3617249_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Somerville",
+            "locality": "Somerville",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "Wellington-Harrington"
+            },
+            "postalCode": "02143",
+            "street": "Columbia Street",
+            "houseNumber": "475",
+            "formattedAddress": "475, Columbia Street, Wellington-Harrington, Somerville, Middlesex County, Massachusetts, 02143, United States",
+            "returnedCoordinate": {
+              "latitude": 42.3744409,
+              "longitude": -71.0941288
+            },
+            "displacementM": 30,
+            "featureType": "building",
+            "providerFeatureId": "osm:way/29828921",
+            "raw": {
+              "place_id": 361760885,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 29828921,
+              "lat": "42.3744409",
+              "lon": "-71.0941288",
+              "category": "building",
+              "type": "industrial",
+              "place_rank": 30,
+              "importance": 0.00006054245822838205,
+              "addresstype": "building",
+              "name": "",
+              "display_name": "475, Columbia Street, Wellington-Harrington, Somerville, Middlesex County, Massachusetts, 02143, United States",
+              "address": {
+                "house_number": "475",
+                "road": "Columbia Street",
+                "suburb": "Wellington-Harrington",
+                "city": "Somerville",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02143",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3743614",
+                "42.3745235",
+                "-71.0942835",
+                "-71.0938801"
+              ]
+            },
+            "latencyMs": 332
+          }
+        },
+        {
+          "caseId": "3629339_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "North Cambridge"
+            },
+            "postalCode": "02140",
+            "street": "Cogswell Avenue",
+            "houseNumber": "27",
+            "formattedAddress": "27, Cogswell Avenue, North Cambridge, Cambridge, Middlesex County, Massachusetts, 02140, United States",
+            "returnedCoordinate": {
+              "latitude": 42.3908573,
+              "longitude": -71.12533
+            },
+            "displacementM": 2,
+            "featureType": "building",
+            "providerFeatureId": "osm:way/29584494",
+            "raw": {
+              "place_id": 361582120,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 29584494,
+              "lat": "42.3908573",
+              "lon": "-71.1253300",
+              "category": "building",
+              "type": "detached",
+              "place_rank": 30,
+              "importance": 0.00006054245822838205,
+              "addresstype": "building",
+              "name": "",
+              "display_name": "27, Cogswell Avenue, North Cambridge, Cambridge, Middlesex County, Massachusetts, 02140, United States",
+              "address": {
+                "house_number": "27",
+                "road": "Cogswell Avenue",
+                "suburb": "North Cambridge",
+                "city": "Cambridge",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02140",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3907756",
+                "42.3909389",
+                "-71.1254398",
+                "-71.1252202"
+              ]
+            },
+            "latencyMs": 269
+          }
+        },
+        {
+          "caseId": "3621784_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "East Cambridge"
+            },
+            "postalCode": "02141",
+            "street": "Gore Street",
+            "houseNumber": "41;43",
+            "formattedAddress": "41;43, Gore Street, East Cambridge, Cambridge, Middlesex County, Massachusetts, 02141, United States",
+            "returnedCoordinate": {
+              "latitude": 42.3717913,
+              "longitude": -71.0832635
+            },
+            "displacementM": 2,
+            "featureType": "building",
+            "providerFeatureId": "osm:way/1234971908",
+            "raw": {
+              "place_id": 362045126,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 1234971908,
+              "lat": "42.3717913",
+              "lon": "-71.0832635",
+              "category": "building",
+              "type": "yes",
+              "place_rank": 30,
+              "importance": 0.00007142824444948528,
+              "addresstype": "building",
+              "name": "",
+              "display_name": "41;43, Gore Street, East Cambridge, Cambridge, Middlesex County, Massachusetts, 02141, United States",
+              "address": {
+                "house_number": "41;43",
+                "road": "Gore Street",
+                "suburb": "East Cambridge",
+                "city": "Cambridge",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02141",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3717162",
+                "42.3718414",
+                "-71.0833710",
+                "-71.0831539"
+              ]
+            },
+            "latencyMs": 365
+          }
+        },
+        {
+          "caseId": "3617887_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Somerville",
+            "locality": "Somerville",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County"
+            },
+            "postalCode": "02143",
+            "street": "Beacon Street",
+            "houseNumber": "6,8",
+            "formattedAddress": "6,8, Beacon Street, Somerville, Middlesex County, Massachusetts, 02143, United States",
+            "returnedCoordinate": {
+              "latitude": 42.3744788,
+              "longitude": -71.1021719
+            },
+            "displacementM": 20,
+            "featureType": "building",
+            "providerFeatureId": "osm:way/29515413",
+            "raw": {
+              "place_id": 362889882,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 29515413,
+              "lat": "42.3744788",
+              "lon": "-71.1021719",
+              "category": "building",
+              "type": "office",
+              "place_rank": 30,
+              "importance": 0.00006054245822838205,
+              "addresstype": "building",
+              "name": "",
+              "display_name": "6,8, Beacon Street, Somerville, Middlesex County, Massachusetts, 02143, United States",
+              "address": {
+                "house_number": "6,8",
+                "road": "Beacon Street",
+                "city": "Somerville",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02143",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3743458",
+                "42.3746117",
+                "-71.1023648",
+                "-71.1019790"
+              ]
+            },
+            "latencyMs": 278
+          }
+        },
+        {
+          "caseId": "3613541_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "North Cambridge"
+            },
+            "postalCode": "02140",
+            "street": "Chester Street",
+            "formattedAddress": "Chester Street, North Cambridge, Cambridge, Middlesex County, Massachusetts, 02140, United States",
+            "returnedCoordinate": {
+              "latitude": 42.3932321,
+              "longitude": -71.1244498
+            },
+            "displacementM": 19,
+            "featureType": "amenity",
+            "providerFeatureId": "osm:way/1215630949",
+            "raw": {
+              "place_id": 362986428,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 1215630949,
+              "lat": "42.3932321",
+              "lon": "-71.1244498",
+              "category": "amenity",
+              "type": "parking",
+              "place_rank": 30,
+              "importance": 0.00006054245822838205,
+              "addresstype": "amenity",
+              "name": "",
+              "display_name": "Chester Street, North Cambridge, Cambridge, Middlesex County, Massachusetts, 02140, United States",
+              "address": {
+                "road": "Chester Street",
+                "suburb": "North Cambridge",
+                "city": "Cambridge",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02140",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3931019",
+                "42.3934154",
+                "-71.1246943",
+                "-71.1242860"
+              ]
+            },
+            "latencyMs": 915
+          }
+        },
+        {
+          "caseId": "3621954_0m",
+          "response": {
+            "status": "ok",
+            "countryCode": "US",
+            "municipality": "Cambridge",
+            "locality": "Cambridge",
+            "adminHierarchy": {
+              "admin1": "Massachusetts",
+              "admin2": "Middlesex County",
+              "sublocality": "North Cambridge"
+            },
+            "postalCode": "02140",
+            "street": "Cameron Avenue",
+            "houseNumber": "14",
+            "formattedAddress": "14, Cameron Avenue, North Cambridge, Cambridge, Middlesex County, Massachusetts, 02140, United States",
+            "returnedCoordinate": {
+              "latitude": 42.3978925,
+              "longitude": -71.1294127
+            },
+            "displacementM": 8,
+            "featureType": "building",
+            "providerFeatureId": "osm:way/29791103",
+            "raw": {
+              "place_id": 362900654,
+              "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+              "osm_type": "way",
+              "osm_id": 29791103,
+              "lat": "42.3978925",
+              "lon": "-71.1294127",
+              "category": "building",
+              "type": "yes",
+              "place_rank": 30,
+              "importance": 0.00005927138170438724,
+              "addresstype": "building",
+              "name": "",
+              "display_name": "14, Cameron Avenue, North Cambridge, Cambridge, Middlesex County, Massachusetts, 02140, United States",
+              "address": {
+                "house_number": "14",
+                "road": "Cameron Avenue",
+                "suburb": "North Cambridge",
+                "city": "Cambridge",
+                "county": "Middlesex County",
+                "state": "Massachusetts",
+                "ISO3166-2-lvl4": "US-MA",
+                "postcode": "02140",
+                "country": "United States",
+                "country_code": "us"
+              },
+              "boundingbox": [
+                "42.3978467",
+                "42.3979573",
+                "-71.1294997",
+                "-71.1293448"
+              ]
+            },
+            "latencyMs": 365
+          }
+        }
+      ]
+    }
+  ]
+}

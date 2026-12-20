@@ -1,0 +1,43 @@
+{
+  "id": "historical-2026-12",
+  "version": "1.0.0",
+  "title": "Historical 26-coordinate city boundary stress test (December 2026)",
+  "description": "The original 26 hand-selected boundary-geometry failure cases from the December 2026 nearest-neighbor comparison article. Preserved unchanged as a versioned historical adversarial suite.",
+  "collection": "adversarial",
+  "geography": "global-selected",
+  "tasks": [
+    "country",
+    "municipality",
+    "locality",
+    "water_uninhabited"
+  ],
+  "defaultScoringProfile": "historical-2026-12",
+  "casesFile": "../../data/coordinates.csv",
+  "casesFormat": "historical-csv",
+  "supplementaryFile": "../../data/metro-vs-legal.csv",
+  "referenceSources": [
+    "Hand-curated coordinates with textual notes (no reference polygon IDs in v1)",
+    "Cambridge containment independently verified against MassGIS Municipalities (mass.gov)"
+  ],
+  "profileOverrides": {
+    "tokyo-ward-sensitivity": {
+      "haneda": {
+        "municipality": "Ota",
+        "locality": "Tokyo",
+        "referenceSource": "Tokyo 23 special wards (independent municipalities under Japanese Local Autonomy Act)",
+        "note": "Sensitivity check: Haneda Airport lies inside Ota special ward."
+      },
+      "shibuya": {
+        "municipality": "Shibuya",
+        "locality": "Tokyo",
+        "referenceSource": "Tokyo 23 special wards (independent municipalities under Japanese Local Autonomy Act)",
+        "note": "Sensitivity check: Shibuya is an independent special ward municipality."
+      }
+    }
+  },
+  "caveats": [
+    "All 26 coordinates are adversarial stress cases selected to test failure modes. Aggregate scores do not represent global query traffic.",
+    "The tokyo-ward-sensitivity profile changes only haneda (Ota) and shibuya (Shibuya) while retaining the other 24 historical expectations and London/Greater London equivalence. It is a sensitivity analysis, not an independently verified municipal benchmark.",
+    "Both cambridge_ma (in coordinates.csv) and mit_cambridge (in metro-vs-legal.csv) fall inside Cambridge in MassGIS municipal boundaries. Historical v1 scored only cambridge_ma."
+  ]
+}

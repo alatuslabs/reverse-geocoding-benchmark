@@ -1,0 +1,113 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -71.08183866769302,
+          42.36823359450357
+        ]
+      },
+      "properties": {
+        "ADDR_PT_ID": "3616534",
+        "ADDR_NUM": "228",
+        "STREETNAME": "HURLEY STREET",
+        "TOWN": "CAMBRIDGE",
+        "ZIPCODE": "02141",
+        "POINT_TYPE": "BC"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -71.09408792374796,
+          42.36907674194163
+        ]
+      },
+      "properties": {
+        "ADDR_PT_ID": "3626467",
+        "ADDR_NUM": "83",
+        "STREETNAME": "PLYMOUTH STREET",
+        "TOWN": "CAMBRIDGE",
+        "ZIPCODE": "02141",
+        "POINT_TYPE": "BC"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -71.09092691560846,
+          42.37997627471708
+        ]
+      },
+      "properties": {
+        "ADDR_PT_ID": "4491805",
+        "ADDR_NUM": "181",
+        "STREETNAME": "WASHINGTON STREET",
+        "TOWN": "SOMERVILLE",
+        "ZIPCODE": "02143",
+        "POINT_TYPE": "BEP"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -71.11380772598532,
+          42.37212843656903
+        ]
+      },
+      "properties": {
+        "ADDR_PT_ID": "3620324",
+        "ADDR_NUM": "391",
+        "STREETNAME": "HARVARD STREET",
+        "TOWN": "CAMBRIDGE",
+        "ZIPCODE": "02138",
+        "POINT_TYPE": "BEP"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -71.08667961763462,
+          42.36478058502953
+        ]
+      },
+      "properties": {
+        "ADDR_PT_ID": "3611349",
+        "ADDR_NUM": "97A",
+        "STREETNAME": "BROADWAY",
+        "TOWN": "CAMBRIDGE",
+        "ZIPCODE": "02142",
+        "POINT_TYPE": "PC"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -71.1298629653961,
+          42.390349795447314
+        ]
+      },
+      "properties": {
+        "ADDR_PT_ID": "3624862",
+        "ADDR_NUM": "106",
+        "STREETNAME": "MIDDLESEX STREET",
+        "TOWN": "CAMBRIDGE",
+        "ZIPCODE": "02140",
+        "POINT_TYPE": "PC"
+      }
+    }
+  ]
+}

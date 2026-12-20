@@ -1,7 +1,7 @@
 {
   "name": "reverse-geocoding-benchmark",
-  "version": "1.0.0",
-  "description": "Reproducible coordinate suite and runner comparing nearest-neighbor GeoNames lookups against boundary-aware reverse geocoders.",
+  "version": "2.0.0",
+  "description": "Open framework for evaluating reverse geocoders against geographic reference data with independent task scoring, offline replay, and GIS exports.",
   "type": "module",
   "private": true,
   "scripts": {

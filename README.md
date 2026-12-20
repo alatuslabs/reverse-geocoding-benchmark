@@ -1,137 +1,176 @@
 # Reverse Geocoding Benchmark
 
-A reproducible test-coordinate suite and zero-dependency runner comparing offline GeoNames nearest-neighbor lookups against boundary-aware reverse geocoders across 26 boundary-geometry failure cases: city-limit airports, megacity boroughs, outer neighborhoods, international border rivers, independent adjacent cities, and open water.
+This repository evaluates reverse geocoders against geographic reference data across country, administrative hierarchy, municipality, locality, postal code, street, address, address recovery, and open-water tasks.
 
-This is a targeted stress test of edge-case geometry, not a random sample of global traffic. On an ordinary coordinate near the center of a standalone city, a local nearest-neighbor index works fine. Paired with the write-up [Nearest-neighbor reverse geocoding vs city boundaries](https://onde.earth/blog/nearest-neighbor-reverse-geocoding).
+Run the published suites against hosted APIs, self-hosted geocoders, local GeoJSON polygons, or imported query results from a spatial database. Replay archived runs offline with SHA-256 suite verification, and export observations to GeoJSON, CSV, or OGC GeoPackage for QGIS.
 
-## Results (2026-12-13)
+## Published suites
 
-Raw output for the six open and offline baselines is recorded in [`results/2026-12-13.json`](results/2026-12-13.json). The Onde City API row comes from the `dataset-2026-12-08` baseline run (running `onde` via the CLI requires `ONDE_API_KEY`).
+| Suite | Collection | Geography | Cases | Reference data |
+| --- | --- | --- | ---: | --- |
+| [`historical-2026-12`](suites/historical-2026-12/suite.json) | `adversarial` | Global | 26 | Curated city boundary stress test |
+| [`us-ma-metro-boston-transects`](suites/us-ma-metro-boston-transects/suite.json) | `adversarial` | Massachusetts | 22 | MassGIS Census 2020 Towns, `TOWN20` and `TOWN_ID` |
+| [`us-ma-cambridge-somerville-addresses`](suites/us-ma-cambridge-somerville-addresses/suite.json) | `adversarial` | Cambridge and Somerville, MA | 24 | MassGIS Master Address Points with committed [`source-extract.geojson`](suites/us-ma-cambridge-somerville-addresses/source-extract.geojson) |
 
-| Provider | Score | Accuracy | Airports | Boroughs | Outer edges | Border rivers | Adjacent cities | Open water |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| GeoNames `cities500`¹ | 1/26 | 3.8% | 0/5 | 0/5 | 0/4 | 0/5 | 1/4 | 0/3 |
-| GeoNames `cities15000` | 4/26 | 15.4% | 0/5 | 0/5 | 0/4 | 0/5 | 4/4 | 0/3 |
-| GeoNames `15k, no PPLX` | 7/26 | 26.9% | 0/5 | 2/5 | 1/4 | 0/5 | 4/4 | 0/3 |
-| Onde City API (`dataset-2026-12-08`)² | 22/26 | 84.6% | 4/5 | 5/5 | 4/4 | 4/5 | 3/4 | 2/3 |
-| OSM Nominatim (`zoom=10`)³ | 24/26 | 92.3% | 4/5 | 4/5 | 4/4 | 5/5 | 4/4 | 3/3 |
-| Photon (`properties.city`)⁴ | 24/26 | 92.3% | 4/5 | 5/5 | 4/4 | 5/5 | 3/4 | 3/3 |
-| BigDataCloud (free city API)⁵ | 24/26 | 92.3% | 5/5 | 5/5 | 4/4 | 5/5 | 2/4 | 3/3 |
+## Tasks and scoring rules
 
-Offline nearest-neighbor lookups on GeoNames score 1/26 to 7/26, while boundary-aware providers score 22/26 to 24/26 on the initial baseline. The later release `dataset-2026-12-13` of Onde City API matches all 26 coordinates, but the table keeps `dataset-2026-12-08` as the baseline. The public OSM Nominatim server limits clients to 1 request per second and returns Tokyo wards instead of Tokyo. BigDataCloud returns the larger metro in `city` for adjacent independent cities such as Santa Monica and Cambridge.
+The runner reports each task, geography, and suite collection separately, with no combined leaderboard across mixed tasks.
 
-1. **GeoNames `cities500` snapshot drift:** GeoNames updates `cities500.zip` daily. On the November 2026 snapshot used in the blog post (237,125 places), unfiltered `cities500` scored `2/26` (matching Santa Monica and Potsdam). On November 27, 2026, GeoNames updated `Südliche Innenstadt` (`PPLX`, population 7,899) inside Potsdam, dropping live `cities500` (237,791 places on 2026-12-13) to `1/26`.
-2. **Onde City API baseline and follow-up release:** On `dataset-2026-12-08`, the API missed `ohare` (`Des Plaines`), `woodlands_sg` (`Johor Bahru`, MY), `cambridge_ma` (`Boston`), and `english_channel` (`Selsey`, GB). The follow-up release `dataset-2026-12-13` matches all 26 rows in `data/coordinates.csv`, while neighboring points beside a larger metro such as `mit_cambridge` (`42.3601, -71.0942`) still resolve to `Boston`. We keep `dataset-2026-12-08` as the baseline row so we do not grade fixes shipped after writing the test set.
-3. **OSM Nominatim:** Misses `haneda` (`Ota`) and `shibuya` (`Shibuya`) because Tokyo's 23 special wards are mapped as independent municipalities. Returns `Greater London` for `heathrow` and `canary_wharf`, which counts as a match under the equivalence rules below (`22/26` without that equivalence).
-4. **Photon:** Misses `ohare` (`Jefferson Township`, an Illinois civil township on `osm_value: service`) and `santa_monica` (`properties.city` is `null` because the returned `osm_value: city` feature places `"Santa Monica"` in `properties.name`). Falling back to `properties.city ?? properties.name` on `osm_value === "city"` lifts Photon to `25/26`.
-5. **BigDataCloud:** Misses `santa_monica` (`Los Angeles`) and `cambridge_ma` (`Boston`) in `city` while keeping the local municipality in `locality`. On open water, `city` and `countryCode` are empty while `locality` holds strings such as `"Atlantic Ocean"` and `"English offshore region"`.
+| Task | Reference data | Primary metrics |
+| --- | --- | --- |
+| `country` | Country geometry | Correct country, cross-border errors |
+| `admin_hierarchy` | Official administrative polygons | Full match and per-level accuracy for `admin1`, `admin2`, and `admin3` |
+| `municipality` | Municipal boundaries | Containment accuracy, measured boundary-distance breakdown |
+| `locality` | Curated settlement references | Correct locality, hierarchy mismatch count |
+| `postal_code` | Official postal records | Exact normalized match, abstention rate |
+| `street` | Named road networks | Normalized street match within jurisdiction, displacement |
+| `address` | Reference address points at `0m` | Exact address, house-number mismatch rate, street-only abstentions |
+| `address_recovery` | Displaced address points above `0m` | Recovery of the source address under coordinate offset |
+| `water_uninhabited` | Land and water coverage | Validated-empty abstention accuracy, false-positive rate |
 
-### Legal boundary vs everyday city (unscored)
+Each provider declares its supported tasks and request resolution. For OpenStreetMap Nominatim and LocationIQ, `nominatim` and `locationiq` query `zoom=10` for city tasks and skip street and address tasks, while `nominatim-address` and `locationiq-address` query `zoom=18` for building resolution. Execution errors, invalid JSON responses, and undeclared tasks map to `unavailable`, `malformed`, and `unsupported` outcomes outside `evaluated` accuracy and never pass open-water checks.
 
-Results from [`data/metro-vs-legal.csv`](data/metro-vs-legal.csv) on 2026-12-13 (Onde City API checked on `dataset-2026-12-13`):
+The runner computes Wilson 95% confidence intervals only for `representative` suites with a stated sampling design, not for `adversarial` or `regression` suites. Read [docs/methodology.md](docs/methodology.md) for the scoring specification, extraction rules, and outcome definitions.
 
-| Place | Legal municipality | Metro city | `cities500` | Nominatim | Photon | BigDataCloud | Onde City API |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `paris_cdg` | Roissy-en-France | Paris | Roissy-en-France | Roissy-en-France | Roissy-en-France | Roissy-en-France | Paris |
-| `newark_ewr` | Newark | New York City | Elizabeth | Newark | Newark | Newark | New York City |
-| `mit_cambridge` | Cambridge | Boston | Cambridgeport | Cambridge | Cambridge | Boston | Boston |
+## Massachusetts results
+
+We generated both Massachusetts suites on December 19, 2026 from MassGIS ArcGIS FeatureServer layers at `arcgisserver.digital.mass.gov` and archived the raw JSON responses.
+
+### Metro Boston boundary transects
+
+The runner evaluates paired points at `25m`, `100m`, and `250m` across shared municipal borders between Boston, Brookline, Cambridge, and Somerville. Archived results live in [`results/us-ma-metro-boston-transects-2026-12-19.json`](results/us-ma-metro-boston-transects-2026-12-19.json):
+
+| Provider | Country (22) | Municipality (22) | 10-25m | 50-100m | 100-250m |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Local GeoJSON Polygon Containment, MassGIS | 22/22 (100.0%) | 22/22 (100.0%) | 8/8 | 8/8 | 6/6 |
+| Photon | 22/22 (100.0%) | 20/22 (90.9%) | 6/8 | 8/8 | 6/6 |
+| BigDataCloud, `city` field, v2.3.0 | 22/22 (100.0%) | 8/22 (36.4%) | 3/8 | 3/8 | 2/6 |
+
+BigDataCloud returns `Boston` in `city` across the metro transect while placing non-Boston towns in `locality` and in `localityInfo.administrative` at `adminLevel: 8`. Reading `adminLevel: 8` resolves the outer offsets and misses only at `25m` on the Boston side, opposite Photon's `25m` misses on the Cambridge and Brookline sides. Because BigDataCloud's free client endpoint echoes query coordinates verbatim, the runner excludes it from displacement metrics and exported displacement lines.
+
+Public OSM Nominatim hit HTTP 629 rate limits during the December 19 run, so this archive omits it. Set `NOMINATIM_BASE_URL` to evaluate a self-hosted instance.
+
+### Cambridge and Somerville addresses
+
+This suite samples MassGIS Master Address Points across building centroids, building entry points, and parcel centroids in Cambridge and Somerville. The generator groups co-located records before sampling so multi-number buildings keep all valid house numbers. The runner scores exact `0m` coordinates on address tasks and scores `25m` offsets separately on `address_recovery`. Archived runs live in [`results/us-ma-cambridge-somerville-addresses-2026-12-19.json`](results/us-ma-cambridge-somerville-addresses-2026-12-19.json) and [`results/us-ma-cambridge-somerville-addresses-nominatim-0m-2026-12-19.json`](results/us-ma-cambridge-somerville-addresses-nominatim-0m-2026-12-19.json):
+
+| Provider | Municipality (0m) | Postal code (0m) | Street (0m) | Address (0m) | House-num mismatch / Ambig / St-only (0m) | Address recovery (25m) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Photon, `01:46Z` archive | 11/12 (91.7%) | 10/12 (83.3%) | 10/12 (83.3%) | 4/12 (33.3%) | 5 / 0 / 1 | 0/12 (0.0%) |
+| OSM Nominatim, `zoom=18`, `01:23Z` `0m` capture | 10/12 (83.3%) | 10/12 (83.3%) | 7/12 (58.3%) | 4/12 (33.3%) | 1 / 0 / 2 | n/a |
+| OSM Nominatim, `zoom=18`, `01:46Z` rate-limited run | 4/4 (100.0%) | 3/4 (75.0%) | 3/4 (75.0%) | 2/4 (50.0%) | 0 / 0 / 1 | 0/3 (0.0%) |
+
+The `01:23Z` archive preserves an earlier complete Nominatim capture on the `0m` coordinates before co-located grouping updated the `25m` offsets. Public Nominatim hit HTTP 629 rate limits partway through the `01:46Z` rerun.
+
+Because point-only address references include no building footprints, a different house number on the matched street counts as a same-street house-number mismatch rather than a confirmed wrong building. Other misses come from street-only responses, border-adjacent points that snap into Somerville, upstream OSM address errors, and `25m` offsets that hit nearby streets or parks.
+
+## Historical city suite
+
+The [`historical-2026-12`](suites/historical-2026-12/suite.json) suite preserves the curated boundary stress cases in [`data/coordinates.csv`](data/coordinates.csv) and the supplementary metro-versus-legal cases in [`data/metro-vs-legal.csv`](data/metro-vs-legal.csv).
+
+The default `historical-2026-12` profile expects `Tokyo` at `haneda` and `shibuya`. Rescoring [`results/2026-12-13.json`](results/2026-12-13.json) with `--scoring-profile tokyo-ward-sensitivity` expects the legal special wards `Ota` and `Shibuya` instead while keeping all other expectations and name equivalences unchanged:
+
+| Provider | Country (23 land) | Municipality (`historical-2026-12`) | Municipality (`tokyo-ward-sensitivity`) | Water abstention (3 water) |
+| --- | ---: | ---: | ---: | ---: |
+| GeoNames `cities500` | 19/23 (82.6%) | 1/23 (4.3%) | 1/23 (4.3%) | 0/3 (3 false+) |
+| GeoNames `cities500` (pop >= 15k) | 19/23 (82.6%) | 4/23 (17.4%) | 5/23 (21.7%) | 0/3 (3 false+) |
+| GeoNames `cities500` (pop >= 15k, no PPLX) | 19/23 (82.6%) | 7/23 (30.4%) | 7/23 (30.4%) | 0/3 (3 false+) |
+| OSM Nominatim (`zoom=10`) | 23/23 (100.0%) | 21/23 (91.3%) | 23/23 (100.0%) | 3/3 (0 false+) |
+| Photon (`properties.city`) | 23/23 (100.0%) | 21/23 (91.3%) | 19/23 (82.6%) | 3/3 (0 false+) |
+| BigDataCloud (free client endpoint) | 23/23 (100.0%) | 21/23 (91.3%) | 19/23 (82.6%) | 3/3 (0 false+) |
+
+Because `results/2026-12-13.json` stored one extracted `city` string per provider, replaying `municipality` and `locality` against that file compares the same string against two reference definitions rather than two distinct returned fields.
+
+### Historical disclosures
+
+The December 13, 2026 run downloaded live GeoNames `cities500.zip` without saving the archive or its digest, so daily GeoNames updates shifted unfiltered `cities500` relative to the November 2026 snapshot in the companion article. That run's `cities15000` row also filtered `cities500.txt` by population rather than loading GeoNames' separate `cities15000.zip` file. In v2, that baseline is named `cities500-pop15k`, and `--geonames-file <path>` records the SHA-256 digest of the extracted text.
+
+The legacy [`results/2026-12-13.json`](results/2026-12-13.json) file stored only extracted `city` and `countryCode` fields, whereas v2 archives store both normalized fields and raw provider JSON for replay. Nominatim itself does not run pure polygon containment. Its [reverse documentation](https://nominatim.org/release-docs/latest/api/Reverse/) states that it selects the closest suitable OSM object at the requested zoom level.
+
+Raw responses for Onde City API on `dataset-2026-12-08` are not archived in `results/2026-12-13.json`, so the replay table omits that service. Later runs on `dataset-2026-12-13` include fixes informed by this suite and count only as product regression checks.
 
 ## Quick start
 
-Zero runtime dependencies. Works with [Bun](https://bun.sh) or Node.js 22.6+ (native TypeScript execution).
+The runner has no runtime dependencies and runs on [Bun](https://bun.sh) 1.2+ or Node.js 22.6+. GeoPackage `.gpkg` export requires Bun.
 
-Run the offline GeoNames baselines only (downloads and caches `cities500.zip` in `.cache/`):
+### Replay archived runs
+
+Replay a v2 archive with its saved scoring profile, task list, and SHA-256 suite checks:
 
 ```bash
-bun run src/cli.ts --providers cities500,cities15000,15k-no-pplx
+bun run src/cli.ts replay results/us-ma-metro-boston-transects-2026-12-19.json --renormalize
+bun run src/cli.ts replay results/us-ma-cambridge-somerville-addresses-2026-12-19.json --renormalize
+bun run src/cli.ts replay results/us-ma-cambridge-somerville-addresses-nominatim-0m-2026-12-19.json --renormalize
 ```
 
-With Node.js 22.6+:
+Replay the December 2026 archive under the Tokyo ward sensitivity profile:
 
 ```bash
-node src/cli.ts --providers cities500,cities15000,15k-no-pplx
+bun run src/cli.ts replay results/2026-12-13.json --scoring-profile tokyo-ward-sensitivity
 ```
 
-Run all public providers (includes a 1.1 s delay between Nominatim requests per its usage policy, about 1 minute total):
+### Export results for QGIS
+
+Export GeoJSON, CSV, or an OGC GeoPackage containing `benchmark_results` points and `displacement_vectors` lines:
 
 ```bash
-bun run src/cli.ts --metro-vs-legal
+bun run src/cli.ts export results/us-ma-cambridge-somerville-addresses-2026-12-19.json \
+  --export-geojson out/cambridge-somerville-addresses.geojson \
+  --export-gpkg out/cambridge-somerville-addresses.gpkg \
+  --export-csv out/cambridge-somerville-addresses.csv \
+  --include-displacement
 ```
 
-Set the environment variable of a keyed provider to include it in a run: `ONDE_API_KEY`, `GOOGLE_MAPS_API_KEY`, `MAPBOX_ACCESS_TOKEN`, `GEOAPIFY_API_KEY`, or `LOCATIONIQ_API_KEY`.
+Open `out/cambridge-somerville-addresses.gpkg` in QGIS and filter by `address_outcome = 'incorrect'` or `municipality_outcome = 'incorrect'` to inspect failures and displacement lines against reference boundaries.
+
+### Run providers
+
+Run the offline GeoNames baselines against a local GeoNames file:
 
 ```bash
-ONDE_API_KEY=onde_sk_... bun run src/cli.ts --metro-vs-legal
-GOOGLE_MAPS_API_KEY=... MAPBOX_ACCESS_TOKEN=... bun run src/cli.ts --providers google,mapbox
+bun run src/cli.ts run \
+  --suite historical-2026-12 \
+  --providers cities500,cities500-pop15k,15k-no-pplx \
+  --geonames-file /path/to/cities500.zip \
+  --out out/run-archive.json
 ```
 
-Output Markdown or save a JSON snapshot:
+Evaluate a local GeoJSON polygon layer or imported PostGIS results formatted as `{ "caseId": "...", "municipality": "...", "countryCode": "..." }`:
 
 ```bash
-bun run src/cli.ts --format markdown --out results/custom-run.json
+bun run src/cli.ts run \
+  --suite us-ma-metro-boston-transects \
+  --polygons /path/to/towns.geojson \
+  --polygons-country US \
+  --providers local-polygons
 ```
 
-Run unit tests and type checking:
+```bash
+bun run src/cli.ts run \
+  --suite us-ma-cambridge-somerville-addresses \
+  --import /path/to/postgis-results.jsonl \
+  --import-label "PostGIS local" \
+  --providers imported
+```
+
+PostGIS exports must serialize 64-bit `bigint` identifiers outside JavaScript's safe integer range, `-9007199254740991` to `9007199254740991`, and postal codes with leading zeros such as `02138` as JSON strings. The runner rejects unsafe numeric identifiers and duplicate case keys, and it does not guess missing leading zeros.
+
+Run hosted or self-hosted providers by setting `NOMINATIM_BASE_URL`, `PHOTON_BASE_URL`, `GOOGLE_MAPS_API_KEY`, `MAPBOX_ACCESS_TOKEN`, `GEOAPIFY_API_KEY`, `LOCATIONIQ_API_KEY`, or `ONDE_API_KEY`. Use `nominatim` and `locationiq` for city suites at `zoom=10`, and `nominatim-address` and `locationiq-address` for street and address suites at `zoom=18`.
+
+Note: The runner blocks runs above 30 cases against public `nominatim.openstreetmap.org`, `photon.komoot.io`, and `api.bigdatacloud.net` unless you set a self-hosted base URL or pass `--allow-public-bulk`.
+
+### Generate suites and run tests
+
+See [docs/massachusetts.md](docs/massachusetts.md) for the MassGIS and LINZ generator commands.
 
 ```bash
+bun run src/cli.ts list-suites
+bun run src/cli.ts list-providers
 bun install
 bun run typecheck
 bun test
 ```
 
-## Test coordinates
-
-[`data/coordinates.csv`](data/coordinates.csv) holds 26 unambiguous coordinates split across six geometry categories:
-
-| Category | Count | What it tests |
-| --- | ---: | --- |
-| Airports | 5 | Major airports inside municipal limits (`LHR`, `FRA`, `ORD`, `HND`, `SIN`) |
-| Boroughs | 5 | Districts and wards inside megacities (Shibuya, Brooklyn, Canary Wharf, Charlottenburg, Montmartre) |
-| Outer edges | 4 | Peripheral neighborhoods closer to a neighboring town's center (Venice Beach, La Jolla, Staten Island, Spandau) |
-| Border rivers | 5 | Riverfronts and straits opposite a closer foreign city (Windsor, Basel, Ciudad Juárez, Strasbourg, Woodlands) |
-| Adjacent cities | 4 | Independent cities beside a larger metro (Santa Monica, Cambridge MA, Yokohama, Potsdam) |
-| Open water | 3 | Ocean and offshore points that should return no city and no country |
-
-[`data/metro-vs-legal.csv`](data/metro-vs-legal.csv) holds three supplementary unscored cases where strict legal boundaries and everyday city names disagree (`paris_cdg`, `newark_ewr`, and `mit_cambridge`).
-
-## Methodology and scoring
-
-- **Ground truth:** Each land coordinate in [`data/coordinates.csv`](data/coordinates.csv) is scored against the legal city and ISO 3166-1 alpha-2 country code at that point. Open-water coordinates (`expected_city` and `expected_country` empty) pass only when both the returned city and country code are empty.
-- **Name normalization:** Trim whitespace, lowercase, NFC-normalize, and strip combining marks on Latin letters only (so `Ciudad Juarez` matches `Ciudad Juárez` without altering non-Latin scripts).
-- **Documented equivalences** (defined in [`src/scoring.ts`](src/scoring.ts)):
-  - `New York City` = `New York` = `City of New York`
-  - `Frankfurt` = `Frankfurt am Main`
-  - `London` = `Greater London`
-
-### Provider extraction rules
-
-Defined in [`src/geonames.ts`](src/geonames.ts) and [`src/providers.ts`](src/providers.ts):
-
-| Provider | Query or filter | Extracted fields |
-| --- | --- | --- |
-| GeoNames baselines | Spherical Haversine nearest neighbor over `cities500.txt` (`cities500`, `population >= 15000`, `population >= 15000 && featureCode !== 'PPLX'`) | `name`, `countryCode` |
-| OSM Nominatim | `zoom=10&accept-language=en&format=jsonv2` | `address.city ?? town ?? village ?? municipality`, `address.country_code` |
-| Photon | `lang=en` | `features[0].properties.city`, `countrycode` |
-| BigDataCloud | `localityLanguage=en` | `city`, `countryCode` |
-| Onde City API | `/v1/cities/reverse` | `features[0].properties.name`, `country.code` |
-| Google Maps Geocoding | `language=en` (`GOOGLE_MAPS_API_KEY`) | `locality` or `postal_town` (`long_name`), `country` (`short_name`) |
-| Mapbox Geocoding v6 | `language=en&limit=1` (`MAPBOX_ACCESS_TOKEN`) | `context.place.name` (or `name` when `feature_type` is `place`), `context.country.country_code` |
-| Geoapify Reverse Geocoding | `lang=en&format=geojson&limit=1` (`GEOAPIFY_API_KEY`) | `properties.city ?? town ?? village ?? municipality`, `country_code` |
-| LocationIQ | `zoom=10&accept-language=en&addressdetails=1` (`LOCATIONIQ_API_KEY`) | `address.city ?? town ?? village ?? municipality`, `address.country_code` |
-
-The runner activates Google Maps, Mapbox, Geoapify, and LocationIQ only when you set their environment variables. The results table does not include scores for these optional providers.
-
-## Contributing
-
-Pull requests are welcome:
-
-- **Add a provider:** Implement a `ProviderDefinition` in [`src/providers.ts`](src/providers.ts) with polite rate limiting and strict response parsing. Providers that require an API key should activate only when their environment variable is set.
-- **Propose coordinates:** Add unambiguous coordinates with a clear category and rationale to [`data/coordinates.csv`](data/coordinates.csv), or legal-vs-metro cases to [`data/metro-vs-legal.csv`](data/metro-vs-legal.csv), and run `bun test` to validate the CSV schema.
-
-## About
-
-Maintained by [Alatus Labs](https://alatus.dev), the team behind [Onde](https://onde.earth).
-
 ## License
 
-[MIT](LICENSE)
+Started by [Alatus Labs](https://alatus.dev). Licensed under [MIT](LICENSE).
